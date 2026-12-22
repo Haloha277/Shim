@@ -196,6 +196,7 @@ describe("document-body lifecycle scheduler", () => {
     expect(code).toContain("observer = undefined");
     expect(code).toContain("observer.observe(document, { childList: true, subtree: true })");
     expect(() => new Function(code)).not.toThrow();
+    expect(() => new Function(code)).not.toThrow();
   });
   it("disconnects the observer before executing the userscript when body appears", () => {
     const code = wrapDocumentBody("globalThis.__shimBodyRan = true;");

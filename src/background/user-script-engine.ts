@@ -188,7 +188,7 @@ export function wrapDocumentBody(code: string): string {
     "observer.observe(document, { childList: true, subtree: true });",
     "if (document.body) execute();",
     "})();"
-  ].join("\\n");
+  ].join("\n");
 }
 
 function candidateGlobs(metadata: UserScriptMetadata): string[] {

@@ -108,7 +108,7 @@ async function handleSpaNavigation(details: NavigationDetails): Promise<void> {
       const registeredCode = registration.js[0]?.code;
       if (!registeredCode) return;
       const expectedUrl = JSON.stringify(details.url);
-      const code = "if (location.href !== " + expectedUrl + ") return;\\n" + registeredCode;
+      const code = "if (location.href !== " + expectedUrl + ") return;\n" + registeredCode;
       const target = details.documentId
         ? { tabId: details.tabId, documentIds: [details.documentId] }
         : { tabId: details.tabId, frameIds: [frameId] };
