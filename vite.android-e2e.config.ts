@@ -12,6 +12,7 @@ const manifest = {
     gecko_android: { strict_min_version: "138.0" }
   },
   permissions: ["tabs", "webNavigation", "storage"],
+  host_permissions: ["<all_urls>"],
   optional_permissions: ["userScripts"],
   optional_host_permissions: ["<all_urls>"],
   background: { scripts: ["background.js"] },

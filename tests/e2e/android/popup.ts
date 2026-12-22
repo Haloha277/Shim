@@ -9,8 +9,7 @@ button?.addEventListener("click", async () => {
   try {
     const permissionsApi = browser.permissions as unknown as { request(details: { permissions: string[]; origins: string[] }): Promise<boolean> };
     const granted = await permissionsApi.request({
-      permissions: ["userScripts"],
-      origins: ["<all_urls>"]
+      permissions: ["userScripts"]
     });
     if (!granted) throw new Error("Firefox did not grant userScripts and host permissions.");
     const response = await browser.runtime.sendMessage({ type: "SHIM_ANDROID_E2E_START" }) as { ok?: boolean };
