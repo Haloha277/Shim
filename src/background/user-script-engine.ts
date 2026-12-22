@@ -39,7 +39,7 @@ function safeJson(value: unknown): string {
   return JSON.stringify(value).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
 }
 
-function apiBootstrap(script: UserScript, values: Record<string, unknown>): string {
+function apiBootstrap(script: UserScript, values: Record<string, unknown>, resources: Record<string, { text: string; url: string }>): string {
   const info = {
     script: {
       name: script.metadata.name, namespace: script.metadata.namespace || "",
@@ -53,11 +53,20 @@ function apiBootstrap(script: UserScript, values: Record<string, unknown>): stri
     "(() => {",
     "const __shimValues = " + safeJson(values) + ";",
     "const __shimInfo = Object.freeze(" + safeJson(info) + ");",
+    "const __shimResources = " + safeJson(resources) + ";",
     "const __shimHas = (key) => Object.prototype.hasOwnProperty.call(__shimValues, String(key));",
     "const __shimSend = (method, args) => browser.runtime.sendMessage({ __shim: true, method, args });",
     "const __shimGM = {};"
   ];
   if (hasGrant(script.metadata, "GM_info")) lines.push("Object.defineProperty(globalThis, 'GM_info', { value: __shimInfo });");
+  if (hasGrant(script.metadata, "GM_getResourceText", "GM.getResourceText")) {
+    lines.push("globalThis.GM_getResourceText = (name) => __shimResources[String(name)]?.text ?? null;");
+    lines.push("__shimGM.getResourceText = (name) => Promise.resolve(globalThis.GM_getResourceText(name));");
+  }
+  if (hasGrant(script.metadata, "GM_getResourceURL", "GM.getResourceUrl")) {
+    lines.push("globalThis.GM_getResourceURL = (name) => __shimResources[String(name)]?.url ?? null;");
+    lines.push("__shimGM.getResourceUrl = (name) => Promise.resolve(globalThis.GM_getResourceURL(name));");
+  }
   if (hasGrant(script.metadata, "GM_addStyle", "GM.addStyle")) {
     lines.push("const __shimAddStyle = (css) => { const el = document.createElement('style'); el.textContent = String(css); (document.head || document.documentElement).appendChild(el); return el; };");
     lines.push("globalThis.GM_addStyle = __shimAddStyle; __shimGM.addStyle = __shimAddStyle;");
@@ -96,7 +105,7 @@ function apiBootstrap(script: UserScript, values: Record<string, unknown>): stri
   return lines.join("\n");
 }
 
-function matchGuard(metadata: UserScriptMetadata, source: string, bootstrap = ""): string {
+function matchGuard(metadata: UserScriptMetadata, source: string, bootstrap = "", requiredSources: string[] = []): string {
   const lines = [
     "(() => {",
     "const m = " + safeJson(metadata) + ";",
@@ -106,6 +115,7 @@ function matchGuard(metadata: UserScriptMetadata, source: string, bootstrap = ""
     "const inc = (p) => { if (p.startsWith('/') && p.endsWith('/') && p.length > 2) { try { return new RegExp(p.slice(1,-1)).test(u.href); } catch { return false; } } return glob(p).test(u.href); };",
     "if (!(m.match.some(web) || m.include.some(inc)) || m.excludeMatch.some(web) || m.exclude.some(inc)) return;",
     bootstrap,
+    ...requiredSources,
     source,
     "})();"
   ];
@@ -118,10 +128,114 @@ function candidateGlobs(metadata: UserScriptMetadata): string[] {
   return patterns.map((pattern) => pattern === "<all_urls>" ? "*" : pattern);
 }
 
+
+interface LoadedDependencies {
+  requires: string[];
+  resources: Record<string, { text: string; url: string }>;
+}
+const MAX_DEPENDENCY_BYTES = 2 * 1024 * 1024;
+const MAX_DEPENDENCY_TOTAL = 8 * 1024 * 1024;
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+function arrayBufferOf(bytes: Uint8Array): ArrayBuffer {
+  return bytes.slice().buffer as ArrayBuffer;
+}
+function parseDependencyAddress(raw: string): { url: URL; algorithm?: AlgorithmIdentifier; expected?: string } {
+  const url = new URL(raw);
+  const fragment = url.hash.slice(1);
+  url.hash = "";
+  if (!fragment) return { url };
+  const match = fragment.match(/^sha(256|384|512)=([A-Fa-f0-9]+|[A-Za-z0-9+/]+={0,2})$/);
+  if (!match) throw new Error("Unsupported dependency integrity fragment.");
+  return { url, algorithm: "SHA-" + match[1], expected: match[2] };
+}
+async function readDependency(raw: string): Promise<{ bytes: Uint8Array; contentType: string }> {
+  const parsed = parseDependencyAddress(raw);
+  if (parsed.url.protocol !== "https:" || parsed.url.username || parsed.url.password) {
+    throw new Error("Remote @require and @resource URLs must use HTTPS without embedded credentials.");
+  }
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  try {
+    const response = await fetch(parsed.url.href, {
+      credentials: "omit", redirect: "error", cache: "no-store",
+      referrerPolicy: "no-referrer", signal: controller.signal
+    });
+    if (!response.ok) throw new Error("Dependency request failed with HTTP " + response.status + ".");
+    const declared = Number(response.headers.get("content-length") || 0);
+    if (declared > MAX_DEPENDENCY_BYTES) throw new Error("A dependency exceeds the 2 MB size limit.");
+    const reader = response.body?.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    if (reader) {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > MAX_DEPENDENCY_BYTES) {
+          await reader.cancel();
+          throw new Error("A dependency exceeds the 2 MB size limit.");
+        }
+        chunks.push(value);
+      }
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    if (parsed.algorithm && parsed.expected) {
+      const digest = new Uint8Array(await crypto.subtle.digest(parsed.algorithm, arrayBufferOf(bytes)));
+      const hex = [...digest].map((value) => value.toString(16).padStart(2, "0")).join("");
+      const base64 = bytesToBase64(digest);
+      if (parsed.expected.toLowerCase() !== hex && parsed.expected !== base64) {
+        throw new Error("Dependency integrity verification failed.");
+      }
+    }
+    const rawType = response.headers.get("content-type")?.split(";")[0]?.trim() || "application/octet-stream";
+    const contentType = /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(rawType) ? rawType : "application/octet-stream";
+    return { bytes, contentType };
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error("Dependency request timed out.");
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+async function loadDependencies(metadata: UserScriptMetadata): Promise<LoadedDependencies> {
+  if (metadata.requires.length > 20 || Object.keys(metadata.resources).length > 50) {
+    throw new Error("This script declares too many remote dependencies.");
+  }
+  const requires: string[] = [];
+  const resources: Record<string, { text: string; url: string }> = {};
+  let total = 0;
+  for (const address of metadata.requires) {
+    const asset = await readDependency(address);
+    total += asset.bytes.byteLength;
+    if (total > MAX_DEPENDENCY_TOTAL) throw new Error("Combined dependencies exceed the 8 MB safety limit.");
+    requires.push(new TextDecoder().decode(asset.bytes));
+  }
+  for (const [name, address] of Object.entries(metadata.resources)) {
+    const asset = await readDependency(address);
+    total += asset.bytes.byteLength;
+    if (total > MAX_DEPENDENCY_TOTAL) throw new Error("Combined dependencies exceed the 8 MB safety limit.");
+    resources[name] = {
+      text: new TextDecoder().decode(asset.bytes),
+      url: "data:" + asset.contentType + ";base64," + bytesToBase64(asset.bytes)
+    };
+  }
+  return { requires, resources };
+}
+
 export async function createRegistration(script: UserScript, initialValues?: Record<string, unknown>): Promise<RegisteredUserScript> {
+  const dependencies = await loadDependencies(script.metadata);
   const grants = script.metadata.grants.filter((grant) => grant !== "none");
-  const bootstrap = grants.length ? apiBootstrap(script, initialValues ?? await getScriptValues(script.id)) : "";
-  const js = [{ code: matchGuard(script.metadata, script.source, bootstrap) }];
+  const bootstrap = grants.length
+    ? apiBootstrap(script, initialValues ?? await getScriptValues(script.id), dependencies.resources)
+    : "";
+  const js = [{ code: matchGuard(script.metadata, script.source, bootstrap, dependencies.requires) }];
   return {
     id: script.id, js, matches: ["<all_urls>"], includeGlobs: candidateGlobs(script.metadata),
     excludeMatches: script.metadata.excludeMatch.filter((pattern) => !pattern.startsWith("/") || !pattern.endsWith("/")),

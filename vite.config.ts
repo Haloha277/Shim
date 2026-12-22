@@ -6,7 +6,7 @@ const root = resolve(fileURLToPath(new URL(".", import.meta.url)));
 const manifest = {
   manifest_version: 3,
   name: "Shim — Userscript Manager",
-  version: "0.7.0",
+  version: "0.8.0",
   description: "A modular userscript manager for Firefox.",
   browser_specific_settings: { gecko: { id: "shim-userscript-manager@haloha277.dev", strict_min_version: "136.0" } },
   permissions: ["storage", "tabs", "notifications"],

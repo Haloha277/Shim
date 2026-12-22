@@ -38,6 +38,14 @@ export function hostPatternsForMetadata(metadata: UserScriptMetadata): string[] 
     return ["<all_urls>"];
   }
   const patterns = [...metadata.match];
+  const addHttpsOrigin = (address: string): void => {
+    try {
+      const url = new URL(address);
+      if (url.protocol === "https:" && !url.username && !url.password) patterns.push(url.origin + "/*");
+    } catch { /* Invalid dependency URLs are rejected by the execution engine. */ }
+  };
+  for (const address of metadata.requires) addHttpsOrigin(address);
+  for (const address of Object.values(metadata.resources)) addHttpsOrigin(address);
   for (const entry of metadata.connects) {
     const host = entry.trim().toLowerCase();
     if (!host || host === "self") continue;

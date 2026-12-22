@@ -2,7 +2,7 @@
 
 Shim is a Firefox-first userscript manager. The project aims for broad compatibility with established userscript managers while maintaining an independent implementation, UI, and security model.
 
-## Current status — 0.7.0
+## Current status — 0.8.0
 
 The extension now has a Firefox userscript execution foundation with per-script site access prompts. It uses Firefox's dedicated Manifest V3 `userScripts` API, not string evaluation in a regular extension content script. Scripts are registered in isolated `USER_SCRIPT` worlds with a distinct world per script. The URL and exclusion guard runs before GM API bootstrap and user code. Execution is gated by Firefox's optional `userScripts` permission, requested from a user action.
 
@@ -12,12 +12,13 @@ Implemented:
 - Dashboard CRUD, import from URL/file, search, enable/disable, export, encrypted backup/restore, and manual update checks with source previews.
 - Firefox `userScripts` registration and synchronization.
 - Optional per-site host permissions requested when a user enables a script; the extension no longer asks for all-site access at installation.
+- HTTPS-only `@require` and `@resource` loading with per-file and aggregate size limits, redirect blocking, and optional SHA-256/384/512 integrity checks.
 - Isolated per-script execution worlds and a grant-checked message bridge.
-- Initial GM APIs: `GM_info`, `GM_addStyle`, `GM_getValue`, `GM_setValue`, `GM_deleteValue`, `GM_listValues`, `GM_openInTab`, `GM_notification`, and a first `GM_xmlhttpRequest` implementation gated by `@grant` and `@connect`.
+- Initial GM APIs: `GM_info`, `GM_addStyle`, `GM_getValue`, `GM_setValue`, `GM_deleteValue`, `GM_listValues`, `GM_openInTab`, `GM_notification`, `GM_xmlhttpRequest`, `GM_getResourceText`, and `GM_getResourceURL`.
 - Typecheck, lint, unit tests, Firefox build, web-ext lint, and package CI.
 
 Not yet at Tampermonkey parity:
-- `GM_download`, `GM_getResourceText/URL`, and `@require` with integrity checks.
+- `GM_download` and complete legacy/modern GM API compatibility.
 - Full `GM_xmlhttpRequest` compatibility (binary response types, upload progress, response streaming, and complete callback semantics) and real Firefox integration tests.
 - Full GM API compatibility, including value-change listeners and exact synchronous legacy behavior.
 - Cloud sync.
@@ -73,7 +74,7 @@ npm run package:firefox
 - [x] Optional host permission prompts for script activation
 - [x] Initial grant-gated GM bridge
 - [ ] Full GM API compatibility and permission-specific capabilities
-- [ ] `@require`, `@resource`, and integrity verification
+- [x] HTTPS `@require` / `@resource` loading, grant-gated resource APIs, and optional integrity verification
 - [x] Manual update checks from `@downloadURL` / `@updateURL`, version comparison, HTTPS-only fetching, and source-change preview
 - [ ] Automatic scheduled update checks and full unified diff review
 - [x] Encrypted backup and restore (AES-256-GCM with PBKDF2-SHA256; restored scripts disabled by default)

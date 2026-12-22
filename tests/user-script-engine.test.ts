@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { parseMetadata } from "../src/shared/metadata";
 import { createRegistration, worldIdFor } from "../src/background/user-script-engine";
 import type { UserScript } from "../src/shared/types";
@@ -34,6 +34,31 @@ describe("Firefox userscript registration", () => {
     expect(registration.js[0]?.code).toContain("GM_xmlhttpRequest");
     expect(registration.js[0]?.code).toContain("abortRequest");
     expect(() => new Function(registration.js[0]?.code ?? "")).not.toThrow();
+  });
+  it("loads @require before the script and exposes @resource APIs only with grants", async () => {
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const address = String(input);
+      return new Response(address.endsWith("lib.js") ? "globalThis.__shimRequireLoaded = true;" : "<svg>asset</svg>", {
+        status: 200,
+        headers: { "content-type": address.endsWith("lib.js") ? "text/javascript" : "image/svg+xml" }
+      });
+    });
+    try {
+      const item = makeScript("// ==UserScript==\n// @name Dependencies\n// @match https://example.com/*\n// @require https://cdn.example.org/lib.js\n// @resource logo https://cdn.example.org/logo.svg\n// @grant GM_getResourceText\n// @grant GM_getResourceURL\n// ==/UserScript==\nconsole.log(GM_getResourceText('logo'));");
+      const registration = await createRegistration(item, {});
+      const code = registration.js[0]?.code ?? "";
+      expect(code).toContain("globalThis.__shimRequireLoaded = true;");
+      expect(code).toContain("GM_getResourceText");
+      expect(code).toContain("data:image/svg+xml;base64,");
+      expect(code.indexOf("if (!(m.match")).toBeLessThan(code.indexOf("globalThis.GM_getResourceText"));
+      expect(() => new Function(code)).not.toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it("rejects insecure remote dependencies", async () => {
+    const item = makeScript("// ==UserScript==\n// @name Insecure dependency\n// @match https://example.com/*\n// @require http://cdn.example.org/lib.js\n// @grant none\n// ==/UserScript==\nconsole.log('no');");
+    await expect(createRegistration(item, {})).rejects.toThrow(/must use HTTPS/);
   });
   it("does not expose GM value APIs for grant none", async () => {
     const item = makeScript("// ==UserScript==\n// @name No grants\n// @match https://example.com/*\n// @grant none\n// ==/UserScript==\nconsole.log('safe');");

@@ -13,6 +13,11 @@ describe("@connect policy", () => {
     expect(hostPatternsForMetadata(metadata)).toContain("*://example.org/*");
     expect(hostPatternsForMetadata(metadata)).toContain("*://*.mozilla.org/*");
   });
+  it("requests origins for declared HTTPS dependencies", () => {
+    const withAssets = parseMetadata("// ==UserScript==\n// @name Assets\n// @match https://example.com/*\n// @require https://cdn.example.org/lib.js\n// @resource logo https://assets.example.net/logo.svg\n// ==/UserScript==");
+    expect(hostPatternsForMetadata(withAssets)).toContain("https://cdn.example.org/*");
+    expect(hostPatternsForMetadata(withAssets)).toContain("https://assets.example.net/*");
+  });
   it("denies undeclared hosts and unsafe schemes", () => {
     expect(isConnectAllowed(metadata, "https://evil.example/")).toBe(false);
     expect(isConnectAllowed(metadata, "file:///etc/passwd")).toBe(false);

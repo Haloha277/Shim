@@ -34,8 +34,17 @@ async function syncScripts(): Promise<void> {
     const origins = hostPatternsForMetadata(script.metadata);
     if (await permissions.contains({ origins })) permittedScripts.push(script);
   }
-  const registrations = await Promise.all(permittedScripts.map((script) => createRegistration(script)));
+  const registrations: Awaited<ReturnType<typeof createRegistration>>[] = [];
+  const registeredScripts: UserScript[] = [];
   for (const script of permittedScripts) {
+    try {
+      registrations.push(await createRegistration(script));
+      registeredScripts.push(script);
+    } catch (error) {
+      console.warn("[Shim] Skipping script with unavailable or invalid dependencies:", script.metadata.name, error);
+    }
+  }
+  for (const script of registeredScripts) {
     if (script.metadata.grants.some((grant) => grant.startsWith("GM_") || grant.startsWith("GM."))) {
       await api.configureWorld({ worldId: worldIdFor(script.id), messaging: true });
     }
