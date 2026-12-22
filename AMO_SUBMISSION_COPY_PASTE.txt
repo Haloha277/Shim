@@ -35,8 +35,8 @@ Shim is built from TypeScript source using Vite/Rollup. This project uses a buil
 Source repository:
 https://github.com/Haloha277/Shim
 
-Source revision for the current 0.9.1 build:
-0c01fa36a17780d688ddcb4fe4abe484474628de
+Source revision used for the submitted build:
+Use the exact commit SHA shown on the GitHub Actions run that produced the submitted package. Do not reuse a previous build SHA if the repository changed afterward.
 
 Build environment: Node.js 22 or later.
 
