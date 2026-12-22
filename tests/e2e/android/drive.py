@@ -3,7 +3,10 @@ import time
 import xml.etree.ElementTree as ET
 
 def adb(*args, check=True):
-    return subprocess.run(["adb", *args], check=check, text=True, capture_output=True)
+    try:
+        return subprocess.run(["adb", *args], check=check, text=True, capture_output=True, timeout=8)
+    except subprocess.TimeoutExpired as error:
+        return subprocess.CompletedProcess(["adb", *args], 124, error.stdout or "", error.stderr or "adb command timed out")
 
 def dump_ui():
     adb("shell", "uiautomator", "dump", "/sdcard/window.xml", check=False)
@@ -32,7 +35,7 @@ def tap_matching(root, predicate):
         return True
     return False
 
-deadline = time.time() + 180
+deadline = time.time() + 120
 button_tapped = False
 allow_taps = 0
 last_dump = None
@@ -41,6 +44,8 @@ while time.time() < deadline:
     last_dump = root
     if not button_tapped:
         button_tapped = tap_matching(root, lambda text, desc: "Grant permissions and run Android lifecycle test" in text or "Grant permissions and run Android lifecycle test" in desc)
+        if not button_tapped:
+            tap_matching(root, lambda text, desc: any(word in (text + " " + desc).lower() for word in ["start browsing", "skip", "continue", "not now", "no thanks", "start using firefox"]))
     elif allow_taps < 3:
         if tap_matching(root, lambda text, desc: text.strip().lower() in {"allow", "allow access", "grant"} or desc.strip().lower() in {"allow", "allow access", "grant"}):
             allow_taps += 1

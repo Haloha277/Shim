@@ -28,12 +28,16 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot
           script: |
             set -euo pipefail
-            curl -fsSL "https://firefox-ci-tc.services.mozilla.com/api/index/v1/task/mobile.v3.firefox-android.apks.fenix-nightly.latest.x86_64/artifacts/public/build/fenix/x86_64/target.apk" -o /tmp/fenix.apk
-            adb install -r /tmp/fenix.apk
+            curl --connect-timeout 20 --max-time 120 -fsSL "https://firefox-ci-tc.services.mozilla.com/api/index/v1/task/mobile.v3.firefox-android.apks.fenix-nightly.latest.x86_64/artifacts/public/build/fenix/x86_64/target.apk" -o /tmp/fenix.apk
+            timeout 120s adb install -r /tmp/fenix.apk
             python3 -m http.server 8765 --directory tests/e2e/android/fixture >/tmp/shim-fixture-1.log 2>&1 &
             python3 -m http.server 8766 --directory tests/e2e/android/fixture >/tmp/shim-fixture-2.log 2>&1 &
             npx web-ext run --source-dir android-e2e-dist --target=firefox-android --android-device=emulator-5554 --firefox-apk=org.mozilla.fenix --verbose >/tmp/shim-web-ext-android.log 2>&1 &
             WEB_EXT_PID=$!
             trap 'kill "$WEB_EXT_PID" 2>/dev/null || true' EXIT
-            python3 tests/e2e/android/drive.py
+            if ! timeout 150s python3 tests/e2e/android/drive.py; then
+              cat /tmp/shim-web-ext-android.log || true
+              adb logcat -d | tail -n 250 || true
+              exit 1
+            fi
             adb logcat -d | grep "SHIM_ANDROID_E2E_RESULT" | tail -n 30 || true
