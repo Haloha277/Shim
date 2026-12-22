@@ -20,12 +20,12 @@ Implemented:
 Not yet at Tampermonkey parity:
 - Complete legacy/modern GM API compatibility and exact synchronous legacy behavior.
 - Full `GM_xmlhttpRequest` compatibility (upload progress, response streaming, complete callback semantics) and real Firefox integration tests.
-- Full GM API compatibility, including value-change listeners and exact synchronous legacy behavior.
+- Complete compatibility semantics across the legacy and modern GM APIs; value-change listeners are implemented, but still need broader real-world compatibility testing.
 - Cloud sync.
 - Advanced editor with syntax highlighting, tabs, and metadata editor.
 - Per-site menu, logs, diagnostics, and Firefox Android integration tests.
 
-`GM_xmlhttpRequest` currently supports text, JSON, ArrayBuffer, and Blob response types with a 5 MB response limit. It supports text, JSON, ArrayBuffer, and Blob responses (5 MB limit), timeout and manual-abort callbacks, `onloadstart` / `onloadend`, intermediate ready states 1–3, and download progress events when the response stream provides chunks. A registration handshake prevents requests from racing network-event listener setup. Ready state 4 is delivered with the final response. The modern Promise rejects on network errors, timeout, and abort. Upload progress and response streaming to userscript code remain unsupported. The listed GM APIs are an initial compatibility layer and still require real-world Firefox integration tests before they can be considered fully compatible.
+`GM_xmlhttpRequest` currently supports text, JSON, ArrayBuffer, and Blob response types with a 5 MB response limit. It supports timeout and manual-abort callbacks, `onloadstart` / `onloadend`, intermediate ready states 1–3, and download progress events when the response stream provides chunks. A registration handshake prevents requests from racing network-event listener setup. Ready state 4 is delivered with the final response. The modern Promise rejects on network errors, timeout, and abort. Upload progress and response streaming to userscript code remain unsupported. The listed GM APIs are an initial compatibility layer and still require real-world Firefox integration tests before they can be considered fully compatible.
 
 ## Architecture
 
