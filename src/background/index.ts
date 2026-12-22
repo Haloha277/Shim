@@ -23,6 +23,9 @@ let messageListenerRegistered = false;
 let userScriptConnectListenerRegistered = false;
 const valueListenerPorts = new Map<UserScriptPort, { scriptId: string; contextId: string }>();
 const activeRequests = new Map<string, AbortController>();
+const activeDownloads = new Map<string, number>();
+type ShimDownloadsApi = { download(options: { url: string; filename?: string; saveAs?: boolean; conflictAction?: "uniquify" | "overwrite" | "prompt"; method?: string; headers?: Array<{ name: string; value: string }> }): Promise<number>; cancel(id: number): Promise<void> };
+const downloadsApi = (browser as unknown as { downloads?: ShimDownloadsApi }).downloads;
 
 async function hasPermission(): Promise<boolean> {
   return permissions.contains({ permissions: ["userScripts"] });
@@ -224,6 +227,55 @@ async function performXmlHttpRequest(
   }
 }
 
+
+async function startDownload(
+  script: UserScript, worldId: string, requestId: string, details: Record<string, unknown>
+): Promise<number> {
+  if (!downloadsApi) throw new Error("Firefox downloads API is unavailable.");
+  if (!(await permissions.contains({ permissions: ["downloads"] }))) {
+    throw new Error("Download permission is not enabled. Open Shim settings and enable downloads.");
+  }
+  if (typeof details.url !== "string" || details.url.length > 8192) throw new Error("GM_download requires a valid URL.");
+  const url = new URL(details.url);
+  if ((url.protocol !== "https:" && url.protocol !== "http:") || url.username || url.password) {
+    throw new Error("GM_download only accepts HTTP(S) URLs without embedded credentials.");
+  }
+  if (!isConnectAllowed(script.metadata, url.href)) {
+    throw new Error("Download host is not allowed by this script's @connect metadata.");
+  }
+  const rawName = typeof details.name === "string" ? details.name : "";
+  if (rawName.length > 240 || /[\\u0000-\\u001f\\u007f]/.test(rawName) || rawName.includes("/") || rawName.includes("\\\\") || rawName === "." || rawName === "..") {
+    throw new Error("GM_download filename must be a safe filename without directory paths.");
+  }
+  const conflict = details.conflictAction;
+  if (conflict !== undefined && !["uniquify", "overwrite", "prompt"].includes(String(conflict))) {
+    throw new Error("Unsupported download conflict action.");
+  }
+  const headers: Array<{ name: string; value: string }> = [];
+  if (details.headers && typeof details.headers === "object" && !Array.isArray(details.headers)) {
+    for (const [name, value] of Object.entries(details.headers as Record<string, unknown>)) {
+      if (typeof value !== "string" || /[\\r\\n]/.test(name + value)) throw new Error("Invalid download header.");
+      if (/^(cookie|authorization|proxy-authorization|host|origin|referer)$/i.test(name)) {
+        throw new Error("Sensitive request headers are not permitted for GM_download.");
+      }
+      headers.push({ name, value });
+    }
+  }
+  if (headers.length > 30) throw new Error("Too many download headers.");
+  const method = typeof details.method === "string" ? details.method.toUpperCase() : "GET";
+  if (!["GET", "POST"].includes(method)) throw new Error("GM_download supports GET and POST only.");
+  const downloadId = await downloadsApi.download({
+    url: url.href,
+    ...(rawName ? { filename: rawName } : {}),
+    saveAs: details.saveAs === true,
+    conflictAction: conflict === "overwrite" || conflict === "prompt" ? conflict : "uniquify",
+    method,
+    ...(headers.length ? { headers } : {})
+  });
+  activeDownloads.set(worldId + ":" + requestId, downloadId);
+  return downloadId;
+}
+
 async function onUserScriptMessage(message: unknown, sender: UserScriptMessageSender): Promise<unknown> {
   if (!message || typeof message !== "object" || !sender.userScriptWorldId) return undefined;
   const payload = message as { __shim?: boolean; method?: string; args?: unknown[] };
@@ -258,6 +310,21 @@ async function onUserScriptMessage(message: unknown, sender: UserScriptMessageSe
         broadcastValueChange(script.id, first, oldValue, undefined, true,
           typeof payload.args[1] === "string" ? payload.args[1] : "");
       }
+      return true;
+    }
+    case "download": {
+      if (typeof first !== "string" || first.length > 128) throw new Error("Invalid download request ID.");
+      const details = payload.args[1];
+      if (!details || typeof details !== "object" || Array.isArray(details)) throw new Error("Invalid download details.");
+      return startDownload(script, sender.userScriptWorldId, first, details as Record<string, unknown>);
+    }
+    case "abortDownload": {
+      if (typeof first !== "string") return false;
+      const key = sender.userScriptWorldId + ":" + first;
+      const downloadId = activeDownloads.get(key);
+      if (downloadId === undefined || !downloadsApi) return false;
+      activeDownloads.delete(key);
+      await downloadsApi.cancel(downloadId);
       return true;
     }
     case "openInTab": {

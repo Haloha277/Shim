@@ -25,6 +25,7 @@ const sourceInput = $<HTMLTextAreaElement>("#script-source");
 const notice = $<HTMLElement>("#notice");
 const searchInput = $<HTMLInputElement>("#search");
 const permissionButton = $<HTMLButtonElement>("#execution-permission");
+const downloadPermissionButton = $<HTMLButtonElement>("#download-permission");
 let editingId: string | null = null;
 let currentScripts: UserScript[] = [];
 
@@ -154,6 +155,24 @@ async function importSource(source: string): Promise<void> {
   await persistSource(source, duplicate);
   notify(duplicate ? "Updated " + metadata.name + "." : "Installed " + metadata.name + ".");
 }
+
+
+async function refreshDownloadPermission(): Promise<void> {
+  const granted = await permissionsApi.contains({ permissions: ["downloads"] });
+  downloadPermissionButton.disabled = granted;
+  downloadPermissionButton.textContent = granted ? "✓ Downloads enabled" : "Enable downloads";
+}
+downloadPermissionButton.addEventListener("click", async () => {
+  try {
+    downloadPermissionButton.disabled = true;
+    const granted = await permissionsApi.request({ permissions: ["downloads"] });
+    await refreshDownloadPermission();
+    notify(granted ? "Download permission enabled. GM_download is now available to scripts that declare @grant GM_download." : "Download permission was not granted.", granted ? "success" : "error");
+  } catch (error) {
+    notify(error instanceof Error ? error.message : "Could not request download permission.", "error");
+    await refreshDownloadPermission();
+  }
+});
 
 permissionButton.addEventListener("click", async () => {
   try {
@@ -341,12 +360,14 @@ async function checkForUpdates(): Promise<void> {
 $("#check-updates").addEventListener("click", () => void checkForUpdates());
 
 searchInput.addEventListener("input", renderList);
-permissionsApi.onAdded.addListener((details) => { if (details.permissions.includes("userScripts")) void refreshExecutionPermission(); });
+permissionsApi.onAdded.addListener((details) => { if (details.permissions.includes("userScripts")) void refreshExecutionPermission();
+  if (details.permissions.includes("downloads")) void refreshDownloadPermission(); });
 permissionsApi.onRemoved.addListener((details) => {
   if (details.permissions.includes("userScripts")) {
     void refreshExecutionPermission(); notify("Execution permission was revoked. Enabled scripts are paused.", "error");
   }
+  if (details.permissions.includes("downloads")) { void refreshDownloadPermission(); notify("Download permission was revoked. GM_download is unavailable.", "error"); }
 });
-void Promise.all([refresh(), refreshExecutionPermission()]).catch((error: unknown) => {
+void Promise.all([refresh(), refreshExecutionPermission(), refreshDownloadPermission()]).catch((error: unknown) => {
   notify(error instanceof Error ? error.message : "Could not initialize Shim.", "error");
 });

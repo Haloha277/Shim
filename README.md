@@ -2,7 +2,7 @@
 
 Shim is a Firefox-first userscript manager. The project aims for broad compatibility with established userscript managers while maintaining an independent implementation, UI, and security model.
 
-## Current status — 0.8.0
+## Current status — 0.9.0
 
 The extension now has a Firefox userscript execution foundation with per-script site access prompts. It uses Firefox's dedicated Manifest V3 `userScripts` API, not string evaluation in a regular extension content script. Scripts are registered in isolated `USER_SCRIPT` worlds with a distinct world per script. The URL and exclusion guard runs before GM API bootstrap and user code. Execution is gated by Firefox's optional `userScripts` permission, requested from a user action.
 
@@ -35,6 +35,8 @@ The listed GM APIs are an initial compatibility layer and still require real-wor
 - `src/ui`: popup and dashboard.
 - `tests`: metadata, matching, and registration tests.
 - `.github/workflows/ci.yml`: automated verification and Firefox package artifact.
+
+- `GM_download` / `GM.download` support for HTTP(S) URLs, with per-script `@connect` enforcement, safe filenames, abort support, and an optional Firefox Downloads permission.
 
 ## Security model
 

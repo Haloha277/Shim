@@ -33,13 +33,13 @@ const LEGACY: Record<string, string> = {
   getValue: "GM_getValue", setValue: "GM_setValue", deleteValue: "GM_deleteValue",
   listValues: "GM_listValues", addValueChangeListener: "GM_addValueChangeListener",
   removeValueChangeListener: "GM_removeValueChangeListener", openInTab: "GM_openInTab",
-  notification: "GM_notification", xmlHttpRequest: "GM_xmlhttpRequest"
+  download: "GM_download", notification: "GM_notification", xmlHttpRequest: "GM_xmlhttpRequest"
 };
 const MODERN: Record<string, string> = {
   getValue: "GM.getValue", setValue: "GM.setValue", deleteValue: "GM.deleteValue",
   listValues: "GM.listValues", addValueChangeListener: "GM.addValueChangeListener",
   removeValueChangeListener: "GM.removeValueChangeListener", openInTab: "GM.openInTab",
-  notification: "GM.notification", xmlHttpRequest: "GM.xmlHttpRequest"
+  download: "GM.download", notification: "GM.notification", xmlHttpRequest: "GM.xmlHttpRequest"
 };
 export function worldIdFor(id: string): string {
   return "shim-" + id.replace(/[^a-zA-Z0-9-]/g, "-");
@@ -117,6 +117,11 @@ function apiBootstrap(script: UserScript, values: Record<string, unknown>, resou
   if (hasGrant(script.metadata, LEGACY.openInTab!, MODERN.openInTab)) {
     lines.push("globalThis.GM_openInTab = (url, options) => __shimSend('openInTab', [String(url), options || {}]);");
     lines.push("__shimGM.openInTab = globalThis.GM_openInTab;");
+  }
+  if (hasGrant(script.metadata, LEGACY.download!, MODERN.download)) {
+    lines.push("const __shimDownload = (details, name) => { const options = typeof details === 'string' ? { url: details, name } : { ...(details || {}) }; const id = 'download-' + Date.now() + '-' + Math.random().toString(36).slice(2); const clean = {}; for (const key of ['url', 'name', 'saveAs', 'conflictAction', 'method', 'headers', 'data']) if (options[key] !== undefined) clean[key] = options[key]; const promise = __shimSend('download', [id, clean]); promise.then((downloadId) => { if (typeof options.onload === 'function') options.onload({ id: downloadId }); }, (error) => { if (typeof options.onerror === 'function') options.onerror({ error: String(error) }); }); return { abort: () => { void __shimSend('abortDownload', [id]); } }; };");
+    lines.push("globalThis.GM_download = __shimDownload;");
+    lines.push("__shimGM.download = (details) => new Promise((resolve, reject) => { __shimDownload({ ...(details || {}), onload: resolve, onerror: reject }); });");
   }
   if (hasGrant(script.metadata, LEGACY.notification!, MODERN.notification)) {
     lines.push("globalThis.GM_notification = (details, title) => __shimSend('notification', [details, title]);");

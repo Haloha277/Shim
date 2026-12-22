@@ -56,6 +56,19 @@ describe("Firefox userscript registration", () => {
     const registration = await createRegistration(item, {});
     expect(registration.js[0]?.code).not.toContain("GM_addValueChangeListener");
   });
+  it("exposes GM_download only when explicitly granted", async () => {
+    const item = makeScript("// ==UserScript==\n// @name Download API\n// @match https://example.com/*\n// @grant GM_download\n// ==/UserScript==\nGM_download('https://example.com/file.zip', 'file.zip');");
+    const registration = await createRegistration(item, {});
+    const code = registration.js[0]?.code ?? "";
+    expect(code).toContain("GM_download");
+    expect(code).toContain("__shimSend('download'");
+    expect(() => new Function(code)).not.toThrow();
+  });
+  it("does not expose GM_download without a grant", async () => {
+    const item = makeScript("// ==UserScript==\n// @name No download API\n// @match https://example.com/*\n// @grant none\n// ==/UserScript==\nconsole.log('safe');");
+    const registration = await createRegistration(item, {});
+    expect(registration.js[0]?.code).not.toContain("GM_download");
+  });
   it("exposes the network request API only when explicitly granted", async () => {
     const item = makeScript("// ==UserScript==\n// @name Network\n// @match https://example.com/*\n// @grant GM_xmlhttpRequest\n// @connect api.example.org\n// ==/UserScript==\nGM_xmlhttpRequest({ url: 'https://api.example.org' });");
     const registration = await createRegistration(item, {});
