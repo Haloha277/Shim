@@ -14,6 +14,7 @@ const urlDialog = $<HTMLDialogElement>("#url-dialog");
 const sourceInput = $<HTMLTextAreaElement>("#script-source");
 const notice = $<HTMLElement>("#notice");
 const searchInput = $<HTMLInputElement>("#search");\nconst permissionButton = $<HTMLButtonElement>("#execution-permission");
+const permissionsApi = browser.permissions as unknown as {\n  contains(details: { permissions: string[] }): Promise<boolean>;\n  request(details: { permissions: string[] }): Promise<boolean>;\n  onAdded: { addListener(listener: (details: { permissions: string[] }) => void): void };\n  onRemoved: { addListener(listener: (details: { permissions: string[] }) => void): void };\n};\n
 let editingId: string | null = null;
 let currentScripts: UserScript[] = [];
 
@@ -23,7 +24,7 @@ function notify(message: string, kind: "success" | "error" = "success"): void {
   notice.hidden = false;
 }
 
-async function refreshExecutionPermission(): Promise<void> {\n  const granted = await browser.permissions.contains({ permissions: ["userScripts"] });\n  permissionButton.disabled = granted;\n  permissionButton.textContent = granted ? "✓ Execution access enabled" : "Enable script execution";\n}\n\nfunction validateSource(source: string): ReturnType<typeof parseMetadata> {
+async function refreshExecutionPermission(): Promise<void> {\n  const granted = await permissionsApi.contains({ permissions: ["userScripts"] });\n  permissionButton.disabled = granted;\n  permissionButton.textContent = granted ? "✓ Execution access enabled" : "Enable script execution";\n}\n\nfunction validateSource(source: string): ReturnType<typeof parseMetadata> {
   if (!source.trim()) throw new Error("Script source cannot be empty.");
   if (source.length > 2_000_000) throw new Error("Script is larger than the 2 MB safety limit.");
   const metadata = parseMetadata(source);
@@ -198,7 +199,7 @@ async function importSource(source: string): Promise<void> {
   notify(duplicate ? `Updated ${metadata.name}.` : `Installed ${metadata.name}.`);
 }
 
-permissionButton.addEventListener("click", async () => {\n  try {\n    permissionButton.disabled = true;\n    const granted = await browser.permissions.request({ permissions: ["userScripts"] });\n    await refreshExecutionPermission();\n    notify(granted ? "Execution permission enabled. Turn on scripts to run them." : "Permission was not granted.", granted ? "success" : "error");\n  } catch (error) {\n    notify(error instanceof Error ? error.message : "Could not request execution permission.", "error");\n    await refreshExecutionPermission();\n  }\n});\n\n$("#new-script").addEventListener("click", () => openEditor());
+permissionButton.addEventListener("click", async () => {\n  try {\n    permissionButton.disabled = true;\n    const granted = await permissionsApi.request({ permissions: ["userScripts"] });\n    await refreshExecutionPermission();\n    notify(granted ? "Execution permission enabled. Turn on scripts to run them." : "Permission was not granted.", granted ? "success" : "error");\n  } catch (error) {\n    notify(error instanceof Error ? error.message : "Could not request execution permission.", "error");\n    await refreshExecutionPermission();\n  }\n});\n\n$("#new-script").addEventListener("click", () => openEditor());
 $("#install-url").addEventListener("click", () => urlDialog.showModal());
 $("#import-file").addEventListener("click", () => $("#file-picker").click());
 $("#file-picker").addEventListener("change", async (event) => {
