@@ -204,7 +204,7 @@ async function performXmlHttpRequest(
   }
   const timeout = typeof details.timeout === "number" && Number.isFinite(details.timeout)
     ? Math.max(0, Math.min(details.timeout, 120000)) : 0;
-  const timeoutId = timeout ? setTimeout(() => controller.abort(), timeout) : undefined;
+  const timeoutId = timeout ? setTimeout(() => controller.abort("timeout"), timeout) : undefined;
   try {
     let response: Response | undefined;
     for (let redirects = 0; redirects <= 5; redirects++) {
@@ -275,7 +275,10 @@ async function performXmlHttpRequest(
       responseHeaders: responseHeaders.join("\r\n")
     };
   } catch (error) {
-    if (controller.signal.aborted) throw new Error("The request was aborted or timed out.");
+    if (controller.signal.aborted) {
+      const reason = controller.signal.reason === "timeout" ? "timeout" : "abort";
+      throw new Error(reason === "timeout" ? "The request timed out." : "The request was aborted.");
+    }
     throw error;
   } finally {
     if (timeoutId !== undefined) clearTimeout(timeoutId);
@@ -406,7 +409,7 @@ async function onUserScriptMessage(message: unknown, sender: UserScriptMessageSe
     case "abortRequest": {
       if (typeof first !== "string") return false;
       const controller = activeRequests.get(sender.userScriptWorldId + ":" + first);
-      if (controller) { controller.abort(); return true; }
+      if (controller) { controller.abort("abort"); return true; }
       return false;
     }
     case "notification": {
