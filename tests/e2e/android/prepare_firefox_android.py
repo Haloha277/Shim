@@ -81,8 +81,29 @@ def find_phrase(phrases, scrolls=0):
     return dump_ui(), None, []
 
 
+def dismiss_system_dialogs():
+    for _ in range(3):
+        root = dump_ui()
+        labels = " ".join(
+            node.attrib.get("text", "") + " " + node.attrib.get("content-desc", "")
+            for node in root.iter("node")
+        ) if root is not None else ""
+        if "isn't responding" not in labels.lower() and "not responding" not in labels.lower():
+            return
+        if tap_phrase(["Wait"], attempts=1):
+            print("Dismissed Android system ANR prompt with Wait.")
+            time.sleep(5)
+            continue
+        if tap_phrase(["Close app"], attempts=1):
+            print("Restarting after Android system ANR prompt.")
+            time.sleep(5)
+            return
+        time.sleep(3)
+
+
 def handle_first_run():
-    for _ in range(12):
+    for _ in range(16):
+        dismiss_system_dialogs()
         root = dump_ui()
         if root is None:
             time.sleep(1)
@@ -91,7 +112,7 @@ def handle_first_run():
         for phrase in (
             "DON’T ALLOW", "Don't allow", "ALLOW", "CANCEL",
             "Start browsing", "Start using Firefox", "Skip", "Continue",
-            "Not now", "No thanks", "Got it", "Accept and continue"
+            "Not now", "No thanks", "Got it", "Accept and continue", "Wait"
         ):
             nodes = matching_nodes(root, phrase)
             if nodes:
@@ -104,12 +125,14 @@ def handle_first_run():
 
 
 def open_settings():
+    dismiss_system_dialogs()
     root = dump_ui()
     if matching_nodes(root, "Settings") and matching_nodes(root, "Advanced"):
         return
     if not tap_phrase(["Open menu", "Menu", "More options"], attempts=2):
         adb("shell", "input", "keyevent", "82")
         time.sleep(1)
+    dismiss_system_dialogs()
     if not tap_phrase(["Settings"], attempts=5):
         raise RuntimeError("Could not open Firefox Settings. UI: " + ui_summary())
 
@@ -175,8 +198,9 @@ def wait_for_debugger_socket():
 
 def main():
     adb("shell", "monkey", "-p", PACKAGE, "1", check=False)
-    time.sleep(8)
+    time.sleep(10)
     handle_first_run()
+    dismiss_system_dialogs()
     open_settings()
     enable_debug_menu()
     enable_remote_debugging()
