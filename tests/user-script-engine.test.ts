@@ -267,7 +267,7 @@ describe("SPA lifecycle navigation", () => {
   });
 
   it("targets a subframe and excludes it for @noframes", async () => {
-    const iframeScript = makeScript("// ==UserScript==\\n// @name Top only\\n// @match https://example.com/*\\n// @noframes\\n// @grant none\\n// ==/UserScript==\\nvoid 0;");
+    const iframeScript = makeScript("// ==UserScript==\n// @name Top only\n// @match https://example.com/*\n// @noframes\n// @grant none\n// ==/UserScript==\nvoid 0;");
     const h = makeHarness(iframeScript);
     h.navigation.onHistoryStateUpdated.emit({ tabId: 7, frameId: 2, documentId: "frame-doc", url: "https://example.com/inside" });
     await Promise.resolve();
