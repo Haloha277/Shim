@@ -112,6 +112,7 @@ function onUserScriptConnect(port: UserScriptPort): void {
           return;
         }
         networkEventPorts.set(port, { scriptId: script.id, worldId });
+        try { port.postMessage({ __shim: true, type: "network-context-ready" }); } catch { networkEventPorts.delete(port); }
       }).catch((error: unknown) => {
         console.error("[Shim] Could not register a network event port:", error);
         try { port.disconnect(); } catch { /* Port already closed. */ }
@@ -312,7 +313,6 @@ async function performXmlHttpRequest(
   } catch (error) {
     if (controller.signal.aborted) {
       const reason = controller.signal.reason === "timeout" ? "timeout" : "abort";
-      emitNetworkEvent(worldId, requestId, { type: "request-aborted", reason });
       throw new Error(reason === "timeout" ? "The request timed out." : "The request was aborted.");
     }
     throw error;

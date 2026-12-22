@@ -93,8 +93,18 @@ describe("Firefox userscript registration", () => {
     const code = registration.js[0]?.code ?? "";
     expect(code).toContain("shim-network-events");
     expect(code).toContain("register-network-context");
+    expect(code).toContain("network-context-ready");
+    expect(code).toContain("__shimNetworkReady.then");
     expect(code).toContain("callbacks.onprogress");
     expect(code).toContain("callbacks.onreadystatechange");
+    expect(() => new Function(code)).not.toThrow();
+  });
+  it("rejects the modern GM.xmlHttpRequest promise on timeout and abort", async () => {
+    const item = makeScript("// ==UserScript==\n// @name Modern request\n// @match https://example.com/*\n// @grant GM.xmlHttpRequest\n// ==/UserScript==\nGM.xmlHttpRequest({ url: 'https://example.com' });");
+    const registration = await createRegistration(item, {});
+    const code = registration.js[0]?.code ?? "";
+    expect(code).toContain("ontimeout: reject");
+    expect(code).toContain("onabort: reject");
     expect(() => new Function(code)).not.toThrow();
   });
   it("routes GM_xmlhttpRequest timeout, abort, and ready-state callbacks separately", async () => {
