@@ -25,7 +25,9 @@ const render = async (): Promise<void> => {
     ["SPA hashchange", has("all-frames", (item) => item.frameId === 0 && item.href.includes("#shim-hash"))],
     ["GM_registerMenuCommand registers", menuStatus.registered === true],
     ["menu command callback executes in USER_SCRIPT world", menuStatus.callback === true],
-    ["GM_unregisterMenuCommand removes command", menuStatus.unregistered === true]
+    ["GM_unregisterMenuCommand removes command", menuStatus.unregistered === true],
+    ["GM_addElement inserts into page DOM", menuStatus.addElement === true],
+    ["GM_setClipboard writes through extension clipboard permission", menuStatus.clipboard === true]
   ] as const;
   if (output) {
     const storedWithDiagnostics = await browser.storage.local.get("androidE2eDiagnostics") as { androidE2eDiagnostics?: string[] };

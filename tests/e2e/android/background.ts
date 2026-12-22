@@ -18,7 +18,7 @@ interface AndroidUserScriptsAPI extends UserScriptsAPI {
 interface AndroidMessageSender { frameId?: number; tab?: { id?: number }; documentId?: string; userScriptWorldId?: string; }
 type AndroidRuntime = typeof browser.runtime & {
   onUserScriptMessage?: {
-    addListener(listener: (message: unknown, sender: AndroidMessageSender) => void): void;
+    addListener(listener: (message: unknown, sender: AndroidMessageSender) => Promise<unknown> | void): void;
   };
 };
 const runtime = browser.runtime as AndroidRuntime;
@@ -38,7 +38,7 @@ function recordDiagnostic(label: string, detail: unknown): void {
   );
 }
 let resultsPageOpened = false;
-const menuTest = { registered: false, callback: false, unregistered: false };
+const menuTest = { registered: false, callback: false, unregistered: false, addElement: false, clipboard: false };
 async function updateMenuTestStatus(): Promise<void> {
   await browser.storage.local.set({ androidMenuE2EStatus: { ...menuTest } });
 }
@@ -80,7 +80,7 @@ const reportBody = (script: string): string => [
 function hasExpectedResults(): boolean {
   const has = (script: string, predicate: (item: AndroidE2EResult & { frameId: number }) => boolean) =>
     received.some((item) => item.script === script && predicate(item));
-  return menuTest.registered && menuTest.callback && menuTest.unregistered &&
+  return menuTest.registered && menuTest.callback && menuTest.unregistered && menuTest.addElement && menuTest.clipboard &&
     has("all-frames", (item) => item.frameId === 0 && item.href.includes("lifecycle.html")) &&
     has("no-frames", (item) => item.frameId === 0) &&
     has("document-body", (item) => item.frameId === 0 && item.bodyPresent) &&
@@ -177,9 +177,15 @@ async function restoreLifecycle(): Promise<void> {
 }
 
 let userScriptMessageListenerRegistered = false;
-const onAndroidUserScriptMessage = (message: unknown, sender: AndroidMessageSender): void => {
+const onAndroidUserScriptMessage = async (message: unknown, sender: AndroidMessageSender): Promise<unknown> => {
   if (!message || typeof message !== "object") return;
-  const payload = message as { __shim?: boolean; method?: string; args?: unknown[]; __shimAndroidMenuE2E?: boolean; type?: string; count?: number };
+  const payload = message as { __shim?: boolean; method?: string; args?: unknown[]; __shimAndroidMenuE2E?: boolean; type?: string; count?: number; ok?: boolean };
+  if (payload.__shim === true && payload.method === "setClipboard" && sender.userScriptWorldId === "shim-android-menu") {
+    const text = payload.args?.[0];
+    if (typeof text !== "string" || !navigator.clipboard) throw new Error("Android clipboard bridge is unavailable.");
+    await navigator.clipboard.writeText(text);
+    return true;
+  }
   if (payload.__shim === true && payload.method === "registerMenuCommand" && sender.userScriptWorldId === "shim-android-menu") {
     const tabId = sender.tab?.id, id = payload.args?.[0];
     if (Number.isInteger(tabId) && (typeof id === "string" || typeof id === "number")) {
@@ -201,7 +207,9 @@ const onAndroidUserScriptMessage = (message: unknown, sender: AndroidMessageSend
     menuTest.unregistered = true; void updateMenuTestStatus().then(maybeOpenResultsPage); return;
   }
   if (payload.__shimAndroidMenuE2E === true && sender.userScriptWorldId === "shim-android-menu") {
-    menuTest.callback = payload.type === "callback" && payload.count === 1;
+    if (payload.type === "callback" && payload.count === 1) menuTest.callback = true;
+    if (payload.type === "addElement" && payload.ok === true) menuTest.addElement = true;
+    if (payload.type === "clipboard" && payload.ok === true) menuTest.clipboard = true;
     void updateMenuTestStatus().then(maybeOpenResultsPage); return;
   }
   const result = message as Partial<AndroidE2EResult>;
@@ -229,7 +237,12 @@ browser.runtime.onMessage.addListener(async (message) => {
     makeScript("android-all-frames", "Android all frames", "run-at document-start", reportBody("all-frames")),
     makeScript("android-no-frames", "Android noframes", "run-at document-start\nnoframes", reportBody("no-frames")),
     makeScript("android-document-body", "Android document body", "run-at document-body", reportBody("document-body")),
-    makeScript("android-menu", "Android menu API", "run-at document-start\ngrant GM_registerMenuCommand\ngrant GM_unregisterMenuCommand", [
+    makeScript("android-menu", "Android menu and DOM APIs", "run-at document-start\ngrant GM_registerMenuCommand\ngrant GM_unregisterMenuCommand\ngrant GM_addElement\ngrant GM_setClipboard", [
+      "const added = GM_addElement('div', { id: 'shim-android-added', textContent: 'added' });",
+      "void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: 'addElement', ok: Boolean(added && added.isConnected && added.textContent === 'added') });",
+      "GM_setClipboard('Shim Android clipboard E2E', 'text', () => {",
+      "  void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: 'clipboard', ok: true });",
+      "});",
       "globalThis.__shimMenuCommandRuns = 0;",
       "const __shimMenuId = GM_registerMenuCommand('Android menu command', () => {",
       "  globalThis.__shimMenuCommandRuns += 1;",
@@ -241,7 +254,7 @@ browser.runtime.onMessage.addListener(async (message) => {
   received.length = 0;
   diagnostics.length = 0;
   resultsPageOpened = false;
-  menuTest.registered = false; menuTest.callback = false; menuTest.unregistered = false;
+  menuTest.registered = false; menuTest.callback = false; menuTest.unregistered = false; menuTest.addElement = false; menuTest.clipboard = false;
   await updateMenuTestStatus();
   await browser.storage.local.set({
     androidE2eResults: [],

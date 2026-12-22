@@ -100,7 +100,9 @@ while time.time() < deadline:
                 "PASS: SPA hashchange",
                 "PASS: GM_registerMenuCommand registers",
                 "PASS: menu command callback executes in USER_SCRIPT world",
-                "PASS: GM_unregisterMenuCommand removes command"
+                "PASS: GM_unregisterMenuCommand removes command",
+                "PASS: GM_addElement inserts into page DOM",
+                "PASS: GM_setClipboard writes through extension clipboard permission"
             ]):
                 print("Firefox Android lifecycle E2E: all checks passed")
                 raise SystemExit(0)
