@@ -248,10 +248,18 @@ describe("SPA lifecycle navigation", () => {
     const h = makeHarness();
     h.navigation.onHistoryStateUpdated.emit({ tabId: 7, frameId: 0, documentId: "doc-a", url: "https://example.com/route" });
     await vi.waitFor(() => expect(h.api.execute).toHaveBeenCalledTimes(1));
-    expect(h.api.execute.mock.calls[0]?.[0]).toMatchObject({
+    const injection = h.api.execute.mock.calls[0]?.[0] as {
+      target: { tabId: number; documentIds?: string[] };
+      world: string;
+      injectImmediately: boolean;
+      js: Array<{ code: string }>;
+    };
+    expect(injection).toMatchObject({
       target: { tabId: 7, documentIds: ["doc-a"] },
       world: "USER_SCRIPT", injectImmediately: true
     });
+    expect(injection.js[0]?.code).toContain('if (location.href === "https://example.com/route") {');
+    expect(() => new Function(injection.js[0]?.code ?? "")).not.toThrow();
     h.dispose();
   });
 
