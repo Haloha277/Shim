@@ -118,6 +118,15 @@ describe("Firefox userscript registration", () => {
     expect(code).toContain("message.includes('aborted')");
     expect(() => new Function(code)).not.toThrow();
   });
+  it("prevents an abort before network-port readiness from dispatching the request", async () => {
+    const item = makeScript("// ==UserScript==\\n// @name Early abort\\n// @match https://example.com/*\\n// @grant GM_xmlhttpRequest\\n// ==/UserScript==\\nGM_xmlhttpRequest({ url: 'https://example.com' });");
+    const registration = await createRegistration(item, {});
+    const code = registration.js[0]?.code ?? "";
+    expect(code).toContain("let __shimAborted = false");
+    expect(code).toContain("if (__shimAborted) throw new Error('The request was aborted.')");
+    expect(code).toContain("if (__shimSettled || __shimAborted) return");
+    expect(() => new Function(code)).not.toThrow();
+  });
   it("registers a dedicated network event port only for granted scripts", async () => {
     const item = makeScript("// ==UserScript==\n// @name Network event port\n// @match https://example.com/*\n// @grant GM_xmlhttpRequest\n// ==/UserScript==\nGM_xmlhttpRequest({ url: 'https://example.com' });");
     const registration = await createRegistration(item, {});
