@@ -13,7 +13,7 @@ const manifest = {
   },
   permissions: ["tabs", "webNavigation", "storage"],
   host_permissions: ["<all_urls>"],
-  optional_permissions: ["userScripts"],
+  optional_permissions: ["userScripts", "clipboardWrite"],
   optional_host_permissions: ["<all_urls>"],
   background: { scripts: ["background.js"] },
   action: { default_title: "Shim Android E2E", default_popup: "tests/e2e/android/popup.html" }
