@@ -102,7 +102,9 @@ while time.time() < deadline:
                 print("Firefox Android lifecycle E2E: all checks passed")
                 raise SystemExit(0)
             if "WAIT/FAIL:" in all_text:
+                print("Firefox Android lifecycle E2E reported incomplete checks:")
                 print(all_text)
+                raise SystemExit(1)
     time.sleep(2)
 
 if last_dump is not None:

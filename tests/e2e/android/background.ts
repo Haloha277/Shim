@@ -167,6 +167,12 @@ browser.runtime.onMessage.addListener(async (message) => {
   });
   await restoreLifecycle();
   await browser.tabs.create({ url: "http://10.0.2.2:8765/lifecycle.html" });
+  setTimeout(() => {
+    if (resultsPageOpened) return;
+    resultsPageOpened = true;
+    console.warn("[SHIM_ANDROID_E2E] Opening diagnostic results page after SPA fixture window.");
+    void browser.tabs.create({ url: browser.runtime.getURL("tests/e2e/android/results.html") });
+  }, 15000);
   return { ok: true };
 });
 
