@@ -127,7 +127,8 @@ async function restoreLifecycle(): Promise<void> {
   return lifecycleRestorePromise;
 }
 
-runtime.onUserScriptMessage?.addListener((message, sender) => {
+let userScriptMessageListenerRegistered = false;
+const onAndroidUserScriptMessage = (message: unknown, sender: AndroidMessageSender): void => {
   if (!message || typeof message !== "object") return;
   const result = message as Partial<AndroidE2EResult>;
   if (result.__shimAndroidE2E !== true || typeof result.script !== "string" ||
@@ -141,12 +142,17 @@ runtime.onUserScriptMessage?.addListener((message, sender) => {
     resultsPageOpened = true;
     void browser.tabs.create({ url: browser.runtime.getURL("results.html") });
   }
-});
+};
+function ensureUserScriptMessageListener(): void {
+  if (userScriptMessageListenerRegistered || !runtime.onUserScriptMessage) return;
+  runtime.onUserScriptMessage.addListener(onAndroidUserScriptMessage);
+  userScriptMessageListenerRegistered = true;
+}
 
 browser.runtime.onMessage.addListener(async (message) => {
   if (!message || typeof message !== "object" ||
       (message as { type?: string }).type !== "SHIM_ANDROID_E2E_START") return undefined;
-  if (!getApi()) throw new Error("Firefox userScripts API is unavailable.");
+  if (!getApi()) throw new Error("Firefox userScripts API is unavailable.");\n  ensureUserScriptMessageListener();
   const definitions = [
     makeScript("android-all-frames", "Android all frames", "run-at document-start", reportBody("all-frames")),
     makeScript("android-no-frames", "Android noframes", "run-at document-start\nnoframes", reportBody("no-frames")),
@@ -166,6 +172,6 @@ browser.runtime.onMessage.addListener(async (message) => {
 const openRunnerPage = (): void => {
   void browser.tabs.create({ url: browser.runtime.getURL("popup.html") });
 };
-void restoreLifecycle().catch((error: unknown) => console.error("[SHIM_ANDROID_E2E] Restore failed:", error));
+if (getApi()) void restoreLifecycle().catch((error: unknown) => console.error("[SHIM_ANDROID_E2E] Restore failed:", error));
 browser.runtime.onInstalled.addListener(openRunnerPage);
 browser.runtime.onStartup.addListener(openRunnerPage);
