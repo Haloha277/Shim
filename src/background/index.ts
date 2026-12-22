@@ -25,7 +25,7 @@ async function syncScripts(): Promise<void> {
   const api = getUserScriptsApi();
   if (!api || !(await hasPermission())) return;
   const scripts = (await listScripts()).filter((script) => script.enabled);
-  const registrations = await Promise.all(scripts.map(createRegistration));
+  const registrations = await Promise.all(scripts.map((script) => createRegistration(script)));
   for (const script of scripts) {
     if (script.metadata.grants.some((grant) => grant.startsWith("GM_") || grant.startsWith("GM."))) {
       await api.configureWorld({ worldId: worldIdFor(script.id), messaging: true });
