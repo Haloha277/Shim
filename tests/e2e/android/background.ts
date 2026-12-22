@@ -152,7 +152,8 @@ function ensureUserScriptMessageListener(): void {
 browser.runtime.onMessage.addListener(async (message) => {
   if (!message || typeof message !== "object" ||
       (message as { type?: string }).type !== "SHIM_ANDROID_E2E_START") return undefined;
-  if (!getApi()) throw new Error("Firefox userScripts API is unavailable.");\n  ensureUserScriptMessageListener();
+  if (!getApi()) throw new Error("Firefox userScripts API is unavailable.");
+  ensureUserScriptMessageListener();
   const definitions = [
     makeScript("android-all-frames", "Android all frames", "run-at document-start", reportBody("all-frames")),
     makeScript("android-no-frames", "Android noframes", "run-at document-start\nnoframes", reportBody("no-frames")),
