@@ -215,7 +215,7 @@ describe("document-body lifecycle scheduler", () => {
 });
 
 describe("SPA lifecycle navigation", () => {
-  const makeHarness = () => {
+  const makeHarness = (scriptOverride?: UserScript) => {
     const listeners = <T,>() => {
       const callbacks = new Set<(details: T) => void>();
       return {
@@ -235,7 +235,7 @@ describe("SPA lifecycle navigation", () => {
     const api = {
       execute: vi.fn(async (details: unknown) => { calls.push(details); return [{ frameId: 0 }]; })
     };
-    const script = makeScript("// ==UserScript==\n// @name SPA\n// @match https://example.com/*\n// @grant none\n// ==/UserScript==\nwindow.__shimSpaRuns = (window.__shimSpaRuns || 0) + 1;");
+    const script = scriptOverride ?? makeScript("// ==UserScript==\n// @name SPA\n// @match https://example.com/*\n// @grant none\n// ==/UserScript==\nwindow.__shimSpaRuns = (window.__shimSpaRuns || 0) + 1;");
     const registration = { id: script.id, js: [{ code: "window.__shimSpaRuns = (window.__shimSpaRuns || 0) + 1;" }], matches: ["https://example.com/*"], runAt: "document_start" as const, allFrames: true, world: "USER_SCRIPT" as const, worldId: worldIdFor(script.id) };
     const dispose = attachSpaLifecycleListeners(
       navigation as never, { onRemoved: removed } as never,
@@ -267,19 +267,13 @@ describe("SPA lifecycle navigation", () => {
   });
 
   it("targets a subframe and excludes it for @noframes", async () => {
-    const h = makeHarness();
-    const iframeScript = makeScript("// ==UserScript==\n// @name Top only\n// @match https://example.com/*\n// @noframes\n// @grant none\n// ==/UserScript==\nvoid 0;");
-    const registration = { id: iframeScript.id, js: [{ code: "void 0;" }], matches: ["https://example.com/*"], runAt: "document_idle" as const, allFrames: false, world: "USER_SCRIPT" as const, worldId: worldIdFor(iframeScript.id) };
-    const dispose = attachSpaLifecycleListeners(
-      h.navigation as never, { onRemoved: h.removed } as never,
-      () => h.api as never, () => [{ script: iframeScript, registration }]
-    );
+    const iframeScript = makeScript("// ==UserScript==\\n// @name Top only\\n// @match https://example.com/*\\n// @noframes\\n// @grant none\\n// ==/UserScript==\\nvoid 0;");
+    const h = makeHarness(iframeScript);
     h.navigation.onHistoryStateUpdated.emit({ tabId: 7, frameId: 2, documentId: "frame-doc", url: "https://example.com/inside" });
     await Promise.resolve();
     expect(h.api.execute).not.toHaveBeenCalled();
     h.navigation.onHistoryStateUpdated.emit({ tabId: 7, frameId: 0, documentId: "top-doc", url: "https://example.com/top" });
     await vi.waitFor(() => expect(h.api.execute).toHaveBeenCalledTimes(1));
-    dispose();
     h.dispose();
   });
 
