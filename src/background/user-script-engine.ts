@@ -88,8 +88,7 @@ function apiBootstrap(script: UserScript, values: Record<string, unknown>, resou
     "const command = { callback, name: String(name).slice(0, 256) }; globalThis.__shimMenuCommands.set(String(id), command);",
     "void __shimSend('registerMenuCommand', [id, command.name, { accessKey: options.accessKey, title: options.title }]).catch(() => {}); return id;",
     "};",
-    "const __shimUnregisterMenuCommand = (id) => { const key = String(id); const removed = globalThis.__shimMenuCommands.delete(key); if (removed) void __shimSend('unregisterMenuCommand', [id]).catch(() => {}); };"
-
+    "const __shimUnregisterMenuCommand = (id) => { const key = String(id); const removed = globalThis.__shimMenuCommands.delete(key); if (removed) void __shimSend('unregisterMenuCommand', [id]).catch(() => {}); };",
     "const __shimValueListeners = new Map(); let __shimListenerSequence = 1; let __shimContextId = \"\"; let __shimNotifyValueChange = () => {};"
   ];
   if (hasGrant(script.metadata, "GM_info")) lines.push("Object.defineProperty(globalThis, 'GM_info', { value: __shimInfo });");

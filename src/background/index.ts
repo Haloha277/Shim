@@ -52,6 +52,7 @@ async function syncScripts(): Promise<void> {
   if (!api || !(await hasPermission())) return;
   const scripts = (await listScripts()).filter((script) => script.enabled);
   const activeIds = new Set(scripts.map((script) => script.id));
+  for (const [key, command] of menuCommands) if (!activeIds.has(command.scriptId)) menuCommands.delete(key);
   for (const [port, context] of valueListenerPorts) {
     if (!activeIds.has(context.scriptId)) { valueListenerPorts.delete(port); try { port.disconnect(); } catch { /* Port already closed. */ } }
   }

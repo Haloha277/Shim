@@ -53,8 +53,7 @@ async function toggleScript(script: SiteScript, button: HTMLButtonElement): Prom
   const enabled = !script.enabled; button.disabled = true;
   try {
     if (enabled) {
-      const granted = await permissions.contains({ permissions: ["userScripts"], origins: script.origins });
-      if (!granted && !(await permissions.request({ permissions: ["userScripts"], origins: script.origins }))) throw new Error("Execution or site permission was not granted.");
+      if (!(await permissions.request({ permissions: ["userScripts"], origins: script.origins }))) throw new Error("Execution or site permission was not granted.");
     }
     await browser.runtime.sendMessage({ type: "SHIM_SET_SITE_SCRIPT_ENABLED", scriptId: script.id, href: activeHref, tabId: activeTabId, enabled });
     await loadSiteState(); showStatus(script.name + (enabled ? " enabled." : " disabled."));
