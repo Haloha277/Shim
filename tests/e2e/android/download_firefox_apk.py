@@ -12,8 +12,8 @@ from urllib.request import Request, urlopen
 BASE = "https://ftp.mozilla.org/pub/fenix/nightly/"
 OUTPUT = Path("/tmp/fenix.apk")
 USER_AGENT = "Shim-Android-Lifecycle-E2E/1.0"
-DIRECTORY_RE = re.compile(r"^\\d{4}-\\d{2}-\\d{2}-\\d{2}-\\d{2}-\\d{2}-fenix-[^/]+-android-x86_64/$")
-APK_RE = re.compile(r"^fenix-[^/]+\\.multi\\.android-x86_64\\.apk$")
+DIRECTORY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}-fenix-[^/]+-android-x86_64/$")
+APK_RE = re.compile(r"^fenix-[^/]+\.multi\.android-x86_64\.apk$")
 
 
 class Links(HTMLParser):
@@ -75,7 +75,7 @@ def latest_apk_url():
                 continue
             if apk_names:
                 return urljoin(folder_url, sorted(apk_names)[-1])
-    details = "\\n".join(failures[-6:])
+    details = "\n".join(failures[-6:])
     raise RuntimeError("No official x86_64 Fenix Nightly APK found in the last six archive months. " + details)
 
 
@@ -88,7 +88,7 @@ def main():
             output.write(chunk)
             size += len(chunk)
     with OUTPUT.open("rb") as apk:
-        if apk.read(4) != b"PK\\x03\\x04":
+        if apk.read(4) != b"PK\x03\x04":
             raise RuntimeError("Downloaded Firefox artifact is not a ZIP/APK archive.")
     if size < 10 * 1024 * 1024:
         raise RuntimeError(f"Downloaded Firefox APK is unexpectedly small: {size} bytes.")
