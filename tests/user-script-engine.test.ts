@@ -12,7 +12,8 @@ describe("Firefox userscript registration", () => {
     const registration = await createRegistration(item, {});
     expect(registration.world).toBe("USER_SCRIPT");
     expect(registration.runAt).toBe("document_start");
-    expect(registration.includeGlobs).toEqual(["https://example.com/*"]);
+    expect(registration.includeGlobs).toBeUndefined();
+    expect(registration.matches).toEqual(["https://example.com/*"]);
     expect(registration.js[0]?.code).toContain("document.documentElement.dataset.shim");
     expect(() => new Function(registration.js[0]?.code ?? "")).not.toThrow();
   });
