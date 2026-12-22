@@ -27,7 +27,7 @@ describe("Firefox userscript registration", () => {
     expect(() => new Function(registration.js[1]?.code ?? "")).not.toThrow();
   });
   it("exposes the network request API only when explicitly granted", async () => {
-    const item = makeScript("// ==UserScript==\\n// @name Network\\n// @match https://example.com/*\\n// @grant GM_xmlhttpRequest\\n// @connect api.example.org\\n// ==/UserScript==\\nGM_xmlhttpRequest({ url: 'https://api.example.org' });");
+    const item = makeScript("// ==UserScript==\n// @name Network\n// @match https://example.com/*\n// @grant GM_xmlhttpRequest\n// @connect api.example.org\n// ==/UserScript==\nGM_xmlhttpRequest({ url: 'https://api.example.org' });");
     const registration = await createRegistration(item, {});
     expect(registration.js[0]?.code).toContain("GM_xmlhttpRequest");
     expect(registration.js[0]?.code).toContain("abortRequest");
