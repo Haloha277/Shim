@@ -152,7 +152,7 @@ describe("Firefox userscript registration", () => {
     expect(registration.js[0]?.code).toContain("shim-network-events");
   });
   it("exposes menu command APIs only when explicitly granted", async () => {
-    const item = makeScript("// ==UserScript==\\n// @name Menu commands\\n// @match https://example.com/*\\n// @grant GM_registerMenuCommand\\n// @grant GM_unregisterMenuCommand\\n// ==/UserScript==\\nconst id = GM_registerMenuCommand('Hello', () => {}); GM_unregisterMenuCommand(id);");
+    const item = makeScript("// ==UserScript==\n// @name Menu commands\n// @match https://example.com/*\n// @grant GM_registerMenuCommand\n// @grant GM_unregisterMenuCommand\n// ==/UserScript==\nconst id = GM_registerMenuCommand('Hello', () => {}); GM_unregisterMenuCommand(id);");
     const registration = await createRegistration(item, {});
     const code = registration.js[0]?.code ?? "";
     expect(code).toContain("GM_registerMenuCommand"); expect(code).toContain("GM_unregisterMenuCommand");
@@ -160,7 +160,7 @@ describe("Firefox userscript registration", () => {
     expect(() => new Function(code)).not.toThrow();
   });
   it("supports modern GM menu command methods when granted", async () => {
-    const item = makeScript("// ==UserScript==\\n// @name Modern menu\\n// @match https://example.com/*\\n// @grant GM.registerMenuCommand\\n// @grant GM.unregisterMenuCommand\\n// ==/UserScript==\\nGM.registerMenuCommand('Hello', () => {});");
+    const item = makeScript("// ==UserScript==\n// @name Modern menu\n// @match https://example.com/*\n// @grant GM.registerMenuCommand\n// @grant GM.unregisterMenuCommand\n// ==/UserScript==\nGM.registerMenuCommand('Hello', () => {});");
     const registration = await createRegistration(item, {});
     expect(registration.js[0]?.code).toContain("__shimGM.registerMenuCommand");
     expect(registration.js[0]?.code).toContain("__shimGM.unregisterMenuCommand");
