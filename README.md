@@ -28,6 +28,15 @@ Not yet at Tampermonkey parity:
 
 The GitHub Actions artifact `shim-firefox-build` contains both `Shim-0.9.1.zip` and `Shim-0.9.1.xpi`. They contain the same built extension payload; the `.xpi` is an unsigned developer package (an XPI-formatted ZIP), not a Mozilla-signed AMO release. Standard Firefox release installation requires Mozilla signing. The ZIP is suitable for inspection and unpacked/manual testing.
 
+## Brand assets
+
+- `assets/shim_icon_64.png` is the 64×64 PNG application icon.
+- Vite copies the icon into the built extension at `dist/assets/shim_icon_64.png` and declares it in the Firefox manifest and toolbar action.
+
+## AMO submission notes
+
+A copy/paste draft for the Mozilla Add-ons Developer Hub form is maintained in `AMO_SUBMISSION_COPY_PASTE.txt`. It intentionally flags decisions that still need owner confirmation, including the license and privacy-policy URL. The current repository has no committed `package-lock.json`; exact dependency pinning and bit-for-bit reproducible source builds must be addressed before claiming full reproducibility to reviewers.
+
 ## Architecture
 
 - `src/background`: extension background coordinator and userscript registration/GM bridge.

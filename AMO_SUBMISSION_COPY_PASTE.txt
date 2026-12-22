@@ -1,0 +1,83 @@
+SHIM — AMO SUBMISSION COPY/PASTE
+=================================
+
+IMPORTANT
+- This draft is based on the current Shim repository state.
+- There is currently no LICENSE file. Choose “All Rights Reserved” only if the project owner intends to retain all rights. If you intend to open-source Shim, choose a license deliberately and add its complete LICENSE file before selecting it in AMO.
+- There is currently no committed package-lock.json. The build steps below document the current process, but dependency versions are not fully pinned. Do not claim bit-for-bit reproducible builds until a lockfile is committed.
+- Shim is early-stage and not yet at full Tampermonkey compatibility. Select the experimental checkbox.
+
+FORM FIELDS
+-----------
+
+Name:
+Shim — Userscript Manager
+
+Summary:
+Manage userscripts in Firefox with isolated execution, per-script permissions, local storage, and encrypted backups.
+
+Description:
+Shim is a Firefox-first userscript manager for installing, organizing, and running user scripts. It provides a local script dashboard, script import and export, URL-based installation, per-script site permissions, isolated execution through Firefox's userScripts API, and encrypted local backup and restore.
+
+Security is designed around least privilege: script execution and site access require user permission, scripts run in separate isolated worlds, and privileged GM APIs are checked against each script's declared grants. Remote @require and @resource files are restricted to HTTPS and support optional integrity verification.
+
+Shim is under active development. Its GM API compatibility is still incomplete, and Firefox Desktop/Android integration testing is ongoing. It should not be described as fully Tampermonkey-compatible.
+
+Support email:
+[Leave blank until a dedicated support address is chosen.]
+
+Support website:
+https://github.com/Haloha277/Shim
+
+Notes to Reviewer:
+Shim is built from TypeScript source using Vite/Rollup. This project uses a build process that transforms and bundles source files, so the source-code/build-process question should be answered YES.
+
+Source repository:
+https://github.com/Haloha277/Shim
+
+Source revision for the current 0.9.1 build:
+0c01fa36a17780d688ddcb4fe4abe484474628de
+
+Build environment: Node.js 22 or later.
+
+Build commands (run from the repository root):
+1. npm install --no-audit --no-fund --legacy-peer-deps
+2. npm run typecheck
+3. npm run lint
+4. npm test
+5. npm run build
+6. npx web-ext lint --source-dir dist
+7. npm run package:firefox
+
+Vite emits the Firefox manifest and bundles the extension entry points into dist/. The web-ext command packages the dist/ directory. The GitHub Actions workflow runs the same checks and creates ZIP/XPI developer artifacts.
+
+Important reproducibility note: package-lock.json is not currently committed, so npm dependency resolution is not fully pinned. We are not claiming bit-for-bit reproducibility until a lockfile is added. The source repository contains the project source at the revision above.
+
+CHECKBOXES / CATEGORIES
+-----------------------
+[x] This add-on is experimental
+[ ] This add-on requires payment, non-free services/software, or additional hardware
+
+Suggested categories (maximum 3):
+[x] Web Development
+[x] Privacy & Security
+[ ] Other categories
+
+Privacy Policy:
+[ ] This add-on has a Privacy Policy
+Do not check this until a public privacy-policy page exists and accurately describes the extension's data handling.
+
+LICENSE
+-------
+No LICENSE file currently exists in the repository. “All Rights Reserved” is the conservative selection only if that is the owner's intended licensing choice. If you want an open-source license, add the matching LICENSE file first and then choose the corresponding AMO option. Do not select MIT/MPL/etc. without that decision.
+
+SOURCE CODE QUESTION
+--------------------
+Does the extension use a code generator, minifier, bundler, template engine, or other build process?
+[x] YES
+
+Reason: Vite/Rollup bundles the TypeScript source and emits the built extension files. Provide the complete source and build instructions above.
+
+ADD-ON URL
+----------
+AMO assigns or confirms this URL during submission. Do not reuse the old SCRIPTIX slug; use the actual Shim slug assigned by Mozilla.
