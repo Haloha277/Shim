@@ -15,7 +15,7 @@ const manifest = {
     32: "assets/shim_icon_32.png",
     64: "assets/shim_icon_64.png"
   },
-  browser_specific_settings: { gecko: { id: "shim-userscript-manager@haloha277.dev", strict_min_version: "136.0" } },
+  browser_specific_settings: {\n    gecko: { id: "shim-userscript-manager@haloha277.dev", strict_min_version: "136.0" },\n    gecko_android: { strict_min_version: "138.0" }\n  },
   permissions: ["storage", "tabs", "notifications", "webNavigation"],
   optional_permissions: ["userScripts", "downloads"],
   optional_host_permissions: ["<all_urls>"],
