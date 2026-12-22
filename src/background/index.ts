@@ -1,11 +1,12 @@
 import { listScripts, setScriptValue, deleteScriptValue } from "../shared/storage";
 import { scriptMatches } from "../shared/matcher";
+import { hostPatternsForMetadata } from "../shared/permissions";
 import { createRegistration, isGrantAllowed, worldIdFor } from "./user-script-engine";
 import type { UserScriptsAPI, UserScriptMessageSender } from "./user-script-engine";
 import type { UserScript } from "../shared/types";
 
 type ShimPermissions = {
-  contains(details: { permissions: string[] }): Promise<boolean>;
+  contains(details: { permissions?: string[]; origins?: string[] }): Promise<boolean>;
   onAdded: { addListener(listener: (details: { permissions: string[] }) => void): void };
 };
 const permissions = browser.permissions as unknown as ShimPermissions;
@@ -25,7 +26,12 @@ async function syncScripts(): Promise<void> {
   const api = getUserScriptsApi();
   if (!api || !(await hasPermission())) return;
   const scripts = (await listScripts()).filter((script) => script.enabled);
-  const registrations = await Promise.all(scripts.map((script) => createRegistration(script)));
+  const permittedScripts: UserScript[] = [];
+  for (const script of permittedScripts) {
+    const origins = hostPatternsForMetadata(script.metadata);
+    if (await permissions.contains({ origins })) permittedScripts.push(script);
+  }
+  const registrations = await Promise.all(permittedScripts.map((script) => createRegistration(script)));
   for (const script of scripts) {
     if (script.metadata.grants.some((grant) => grant.startsWith("GM_") || grant.startsWith("GM."))) {
       await api.configureWorld({ worldId: worldIdFor(script.id), messaging: true });

@@ -1,10 +1,11 @@
 import { parseMetadata } from "../shared/metadata";
+import { hostPatternsForMetadata } from "../shared/permissions";
 import { deleteScript, listScripts, saveScript } from "../shared/storage";
 import type { UserScript } from "../shared/types";
 
 type ShimPermissions = {
-  contains(details: { permissions: string[] }): Promise<boolean>;
-  request(details: { permissions: string[] }): Promise<boolean>;
+  contains(details: { permissions?: string[]; origins?: string[] }): Promise<boolean>;
+  request(details: { permissions?: string[]; origins?: string[] }): Promise<boolean>;
   onAdded: { addListener(listener: (details: { permissions: string[] }) => void): void };
   onRemoved: { addListener(listener: (details: { permissions: string[] }) => void): void };
 };
@@ -99,7 +100,7 @@ function safeFilename(name: string): string {
 }
 function downloadText(filename: string, content: string): void {
   const url = URL.createObjectURL(new Blob([content], { type: "text/javascript;charset=utf-8" }));
-  const anchor = document.createElement("a"); anchor.href = url; anchor.download = filename; anchor.click(); URL.revokeObjectURL(url);
+  const anchor = document.createElement("a"); anchor.href = url; anchor.download = filename; document.body.append(anchor); anchor.click(); anchor.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 function openEditor(script?: UserScript): void {
   editingId = script?.id ?? null;
@@ -122,10 +123,17 @@ async function persistSource(source: string, existing?: UserScript): Promise<voi
 }
 async function toggleScript(script: UserScript): Promise<void> {
   const enabled = !script.enabled;
-  if (enabled && !(await permissionsApi.contains({ permissions: ["userScripts"] }))) {
-    const granted = await permissionsApi.request({ permissions: ["userScripts"] });
-    if (!granted) { notify("Execution permission was not granted. The script remains disabled.", "error"); return; }
-    await refreshExecutionPermission();
+  if (enabled) {
+    const origins = hostPatternsForMetadata(script.metadata);
+    const alreadyGranted = await permissionsApi.contains({ permissions: ["userScripts"], origins });
+    if (!alreadyGranted) {
+      const granted = await permissionsApi.request({ permissions: ["userScripts"], origins });
+      if (!granted) {
+        notify("Execution or site access was not granted. The script remains disabled.", "error");
+        return;
+      }
+      await refreshExecutionPermission();
+    }
   }
   await saveScript({ ...script, enabled, updatedAt: Date.now() });
   await refresh();

@@ -2,15 +2,16 @@
 
 Shim is a Firefox-first userscript manager. The project aims for broad compatibility with established userscript managers while maintaining an independent implementation, UI, and security model.
 
-## Current status — 0.2.0
+## Current status — 0.3.0
 
-The extension now has its first Firefox userscript execution milestone. It uses Firefox's dedicated Manifest V3 `userScripts` API, not string evaluation in a regular extension content script. Scripts are registered in isolated `USER_SCRIPT` worlds with a distinct world per script. Execution is gated by Firefox's optional `userScripts` permission, requested from a user action.
+The extension now has a Firefox userscript execution foundation with per-script site access prompts. It uses Firefox's dedicated Manifest V3 `userScripts` API, not string evaluation in a regular extension content script. Scripts are registered in isolated `USER_SCRIPT` worlds with a distinct world per script. Execution is gated by Firefox's optional `userScripts` permission, requested from a user action.
 
 Implemented:
 - Userscript metadata parsing and URL matching.
 - Local script storage and per-script GM value storage.
 - Dashboard CRUD, import from URL/file, search, enable/disable, and export.
 - Firefox `userScripts` registration and synchronization.
+- Optional per-site host permissions requested when a user enables a script; the extension no longer asks for all-site access at installation.
 - Isolated per-script execution worlds and a grant-checked message bridge.
 - Initial GM APIs: `GM_info`, `GM_addStyle`, `GM_getValue`, `GM_setValue`, `GM_deleteValue`, `GM_listValues`, `GM_openInTab`, and `GM_notification`.
 - Typecheck, lint, unit tests, Firefox build, web-ext lint, and package CI.
@@ -38,7 +39,7 @@ The listed GM APIs are an initial compatibility layer and still require real-wor
 1. Arbitrary userscript code is registered through Firefox's dedicated `userScripts` API.
 2. Scripts run in Firefox's isolated `USER_SCRIPT` world, not the page's `MAIN` world.
 3. Each script receives a separate `worldId`.
-4. The `userScripts` permission is optional and requested from an explicit user action.
+4. The `userScripts` and host-origin permissions are optional and requested from the user action that enables a script. The manifest does not grant `<all_urls>` at installation.
 5. GM bridge messages are associated with the sender's registered script world and checked against that script's `@grant` declarations.
 6. Unimplemented privileged capabilities are not exposed.
 7. URL matching is rechecked inside the isolated script before the userscript source runs.
@@ -68,6 +69,7 @@ npm run package:firefox
 - [x] Local script storage and dashboard CRUD
 - [x] Basic import/export and URL installer
 - [x] Firefox MV3 isolated userscript execution
+- [x] Optional host permission prompts for script activation
 - [x] Initial grant-gated GM bridge
 - [ ] Full GM API compatibility and permission-specific capabilities
 - [ ] `@require`, `@resource`, and integrity verification

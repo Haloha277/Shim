@@ -27,3 +27,13 @@ export function isConnectAllowed(metadata: UserScriptMetadata, target: string): 
     return false;
   }
 }
+
+/**
+ * Return the minimum browser host permissions needed for a userscript.
+ * @include rules may contain arbitrary URL globs/regular expressions, so they
+ * cannot safely be reduced to a finite origin list.
+ */
+export function hostPatternsForMetadata(metadata: UserScriptMetadata): string[] {
+  if (metadata.include.length > 0 || metadata.match.length === 0) return ["<all_urls>"];
+  return [...new Set(metadata.match)];
+}
