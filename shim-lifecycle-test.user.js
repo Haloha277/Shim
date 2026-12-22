@@ -11,7 +11,7 @@
 
 (() => {
   const key = "__shimLifecycleTestState";
-  const state = globalThis[key] || (globalThis[key] = { executions: 0, routes: [], startedAt: Date.now() });
+  const state = globalThis[key] || (globalThis[key] = { executions: 0, routes: [] });
   state.executions += 1;
   const frame = window === window.top ? "top" : "iframe";
   const entry = {
@@ -46,10 +46,6 @@
     update();
     window.addEventListener("popstate", update);
     window.addEventListener("hashchange", update);
-    const observer = new MutationObserver(() => {
-      if (!document.body.contains(panel)) observer.disconnect();
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
   };
   if (document.body) render();
   else {

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shim Lifecycle SPA Fixture</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; margin: 2rem auto; max-width: 850px; padding: 0 1rem; }
+    button { margin: .25rem; padding: .65rem .9rem; }
+    iframe { width: 100%; min-height: 180px; border: 1px solid #888; }
+    code, pre { overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <h1>Shim Lifecycle / SPA fixture</h1>
+  <p>Use this page with <code>shim-lifecycle-test.user.js</code> enabled.</p>
+  <p id="route">Route: initial</p>
+  <button id="push">history.pushState</button>
+  <button id="replace">history.replaceState</button>
+  <button id="back">Back</button>
+  <button id="forward">Forward</button>
+  <button id="hash">hashchange</button>
+  <button id="rapid">Rapid route changes</button>
+  <h2>Cross-origin iframe</h2>
+  <p>The iframe uses example.org. Its separate execution is expected only when the test userscript has permission for that host.</p>
+  <iframe title="Cross-origin lifecycle test" src="https://example.org/"></iframe>
+  <script>
+    let route = 0;
+    const routeLabel = document.getElementById("route");
+    const render = () => { routeLabel.textContent = "Route: " + location.href; };
+    document.getElementById("push").addEventListener("click", () => {
+      route += 1;
+      history.pushState({ route }, "", "?route=" + route);
+      render();
+    });
+    document.getElementById("replace").addEventListener("click", () => {
+      route += 1;
+      history.replaceState({ route }, "", "?replace=" + route);
+      render();
+    });
+    document.getElementById("back").addEventListener("click", () => history.back());
+    document.getElementById("forward").addEventListener("click", () => history.forward());
+    document.getElementById("hash").addEventListener("click", () => {
+      location.hash = "hash-" + Date.now();
+    });
+    document.getElementById("rapid").addEventListener("click", () => {
+      for (let i = 0; i < 8; i += 1) {
+        route += 1;
+        history.pushState({ route }, "", "?rapid=" + route);
+      }
+      render();
+    });
+    window.addEventListener("popstate", render);
+    window.addEventListener("hashchange", render);
+    render();
+  </script>
+</body>
+</html>
