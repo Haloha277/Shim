@@ -168,13 +168,13 @@ describe("Firefox userscript registration", () => {
     expect(registration.js[0]?.code).toContain("__shimGM.registerMenuCommand");
     expect(registration.js[0]?.code).toContain("__shimGM.unregisterMenuCommand");
   });
-  it("exposes unsafeWindow only when explicitly granted and uses Firefox wrappedJSObject", async () => {
+  it("warns and keeps unsafeWindow unavailable when granted in Firefox USER_SCRIPT world", async () => {
     const granted = makeScript("// ==UserScript==\n// @name Unsafe window\n// @match https://example.com/*\n// @grant unsafeWindow\n// ==/UserScript==\nconsole.log(unsafeWindow.location.href);");
     const registration = await createRegistration(granted, {});
     const code = registration.js[0]?.code ?? "";
-    expect(code).toContain("window.wrappedJSObject");
-    expect(code).toContain("Object.defineProperty(globalThis, 'unsafeWindow'");
-    expect(code).toContain("@grant unsafeWindow is unavailable in this Firefox USER_SCRIPT world");
+    expect(code).not.toContain("window.wrappedJSObject");
+    expect(code).not.toContain("Object.defineProperty(globalThis, 'unsafeWindow'");
+    expect(code).toContain("@grant unsafeWindow is not supported in Firefox MV3 USER_SCRIPT world");
     expect(() => new Function(code)).not.toThrow();
     const denied = makeScript("// ==UserScript==\n// @name No unsafe window\n// @match https://example.com/*\n// @grant none\n// ==/UserScript==\nconsole.log('safe');");
     const deniedRegistration = await createRegistration(denied, {});
