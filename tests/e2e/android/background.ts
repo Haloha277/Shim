@@ -1,6 +1,7 @@
 import { attachSpaLifecycleListeners, type LifecycleRegistration } from "../../../src/background/lifecycle";
 import { createRegistration, type UserScriptsAPI } from "../../../src/background/user-script-engine";
 import { parseMetadata } from "../../../src/shared/metadata";
+import { writeClipboard } from "../../../src/background/clipboard";
 import type { UserScript } from "../../../src/shared/types";
 
 interface AndroidE2EResult {
@@ -181,9 +182,7 @@ const onAndroidUserScriptMessage = async (message: unknown, sender: AndroidMessa
   if (!message || typeof message !== "object") return;
   const payload = message as { __shim?: boolean; method?: string; args?: unknown[]; __shimAndroidMenuE2E?: boolean; type?: string; count?: number; ok?: boolean };
   if (payload.__shim === true && payload.method === "setClipboard" && sender.userScriptWorldId === "shim-android-menu") {
-    const text = payload.args?.[0];
-    if (typeof text !== "string" || !navigator.clipboard) throw new Error("Android clipboard bridge is unavailable.");
-    await navigator.clipboard.writeText(text);
+    await writeClipboard(payload.args?.[0] as string, payload.args?.[1], browser.permissions, navigator.clipboard);
     return true;
   }
   if (payload.__shim === true && payload.method === "registerMenuCommand" && sender.userScriptWorldId === "shim-android-menu") {

@@ -5,6 +5,7 @@ import { isConnectAllowed } from "../shared/permissions";
 import { hostPatternsForMetadata } from "../shared/permissions";
 import { createRegistration, isGrantAllowed, worldIdFor } from "./user-script-engine";
 import { attachSpaLifecycleListeners } from "./lifecycle";
+import { writeClipboard } from "./clipboard";
 import type { UserScriptsAPI, UserScriptMessageSender, UserScriptPort } from "./user-script-engine";
 import type { UserScript } from "../shared/types";
 
@@ -542,30 +543,7 @@ async function onUserScriptMessage(message: unknown, sender: UserScriptMessageSe
       return true;
     }
     case "setClipboard": {
-      if (typeof first !== "string" || first.length > 1_000_000) throw new Error("GM_setClipboard requires text up to 1 MB.");
-      if (!(await permissions.contains({ permissions: ["clipboardWrite"] }))) {
-        throw new Error("Clipboard access is not enabled. Open Shim settings and enable clipboard access.");
-      }
-      if (!navigator.clipboard) throw new Error("The Firefox clipboard API is unavailable in this context.");
-      const info = payload.args[1];
-      const mimeType = typeof info === "string" ? (info === "html" ? "text/html" : "text/plain")
-        : info && typeof info === "object" && typeof (info as { mimetype?: unknown }).mimetype === "string"
-          ? (info as { mimetype: string }).mimetype
-          : info && typeof info === "object" && (info as { type?: unknown }).type === "html" ? "text/html" : "text/plain";
-      if (mimeType === "text/html") {
-        if (typeof ClipboardItem === "undefined" || typeof navigator.clipboard.write !== "function") {
-          throw new Error("Rich HTML clipboard writing is unavailable in this Firefox version.");
-        }
-        const plain = first.replace(/<[^>]*>/g, "");
-        await navigator.clipboard.write([new ClipboardItem({
-          "text/html": new Blob([first], { type: "text/html" }),
-          "text/plain": new Blob([plain], { type: "text/plain" })
-        })]);
-      } else if (mimeType === "text/plain") {
-        await navigator.clipboard.writeText(first);
-      } else {
-        throw new Error("GM_setClipboard supports text/plain and text/html only.");
-      }
+      await writeClipboard(first as string, payload.args[1], permissions, navigator.clipboard);
       return true;
     }
     case "registerMenuCommand": {
