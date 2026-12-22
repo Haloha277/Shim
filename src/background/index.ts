@@ -1,0 +1,2 @@
+import{listScripts}from"../shared/storage";import{scriptMatches}from"../shared/matcher";
+browser.runtime.onMessage.addListener(async message=>{if(!message||typeof message!=="object")return undefined;if(message.type==="SHIM_GET_MATCHING_SCRIPTS"&&typeof message.href==="string"){const scripts=await listScripts();return scripts.filter(s=>s.enabled&&scriptMatches(s.metadata,message.href))}if(message.type==="SHIM_GET_STATUS"){const scripts=await listScripts();return{total:scripts.length,enabled:scripts.filter(s=>s.enabled).length}}return undefined});

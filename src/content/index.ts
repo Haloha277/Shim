@@ -1,0 +1,2 @@
+// Execution is gated until the sandbox and GM capability bridge are implemented.
+browser.runtime.sendMessage({type:"SHIM_GET_MATCHING_SCRIPTS",href:location.href}).then((scripts:unknown)=>{window.dispatchEvent(new CustomEvent("shim:matched",{detail:{count:Array.isArray(scripts)?scripts.length:0}}))}).catch(()=>undefined);

@@ -1,0 +1,4 @@
+export type RunAt="document-start"|"document-body"|"document-end"|"document-idle";
+export interface UserScriptMetadata{name:string;namespace?:string;version?:string;description?:string;author?:string;match:string[];include:string[];exclude:string[];excludeMatch:string[];grants:string[];requires:string[];resources:Record<string,string>;connects:string[];runAt:RunAt;noframes:boolean;updateURL?:string;downloadURL?:string}
+export interface UserScript{id:string;source:string;metadata:UserScriptMetadata;enabled:boolean;createdAt:number;updatedAt:number}
+export interface PermissionDecision{allowed:boolean;reason?:string}
