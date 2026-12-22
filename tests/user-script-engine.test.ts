@@ -95,6 +95,8 @@ describe("Firefox userscript registration", () => {
     expect(code).toContain("register-network-context");
     expect(code).toContain("network-context-ready");
     expect(code).toContain("__shimNetworkReady.then");
+    expect(code).toContain("__shimNetworkPortFailed = true");
+    expect(code).toContain("The network event channel is unavailable.");
     expect(code).toContain("callbacks.onprogress");
     expect(code).toContain("callbacks.onreadystatechange");
     expect(() => new Function(code)).not.toThrow();
