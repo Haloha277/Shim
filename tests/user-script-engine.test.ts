@@ -205,7 +205,7 @@ describe("document-body lifecycle scheduler", () => {
     expect(code).toContain("if (document.body) execute();");
   });
   it("registers document-body at document_start and keeps noframes top-frame-only", async () => {
-    const item = makeScript("// ==UserScript==\\n// @name Body\\n// @match https://example.com/*\\n// @run-at document-body\\n// @noframes\\n// @grant none\\n// ==/UserScript==\\ndocument.body.dataset.ready = 'yes';");
+    const item = makeScript("// ==UserScript==\n// @name Body\n// @match https://example.com/*\n// @run-at document-body\n// @noframes\n// @grant none\n// ==/UserScript==\ndocument.body.dataset.ready = 'yes';");
     const registration = await createRegistration(item, {});
     expect(registration.runAt).toBe("document_start");
     expect(registration.allFrames).toBe(false);
