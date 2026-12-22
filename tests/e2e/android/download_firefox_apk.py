@@ -16,17 +16,33 @@ DIRECTORY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}-fenix-[^/]+-and
 APK_RE = re.compile(r"^fenix-[^/]+\.multi\.android-x86_64\.apk$")
 
 
-class Links(HTMLParser):
+class ListingParser(HTMLParser):
     def __init__(self):
         super().__init__()
-        self.hrefs = []
+        self.entries = set()
+        self.in_cell = False
+        self.cell_text = []
 
     def handle_starttag(self, tag, attrs):
-        if tag.lower() != "a":
-            return
-        for name, value in attrs:
-            if name.lower() == "href" and value:
-                self.hrefs.append(value)
+        if tag.lower() == "td":
+            self.in_cell = True
+            self.cell_text = []
+        elif tag.lower() == "a":
+            for name, value in attrs:
+                if name.lower() == "href" and value:
+                    self.entries.add(value.strip())
+
+    def handle_data(self, data):
+        if self.in_cell:
+            self.cell_text.append(data)
+
+    def handle_endtag(self, tag):
+        if tag.lower() == "td" and self.in_cell:
+            value = "".join(self.cell_text).strip()
+            if value:
+                self.entries.add(value)
+            self.in_cell = False
+            self.cell_text = []
 
 
 def get(url):
@@ -35,10 +51,10 @@ def get(url):
         return response.read()
 
 
-def list_links(url):
-    parser = Links()
+def list_entries(url):
+    parser = ListingParser()
     parser.feed(get(url).decode("utf-8", errors="replace"))
-    return parser.hrefs
+    return parser.entries
 
 
 def previous_months(now, count=6):
@@ -57,8 +73,8 @@ def latest_apk_url():
         month_url = f"{BASE}{year}/{month:02d}/"
         try:
             folders = sorted({
-                href for href in list_links(month_url)
-                if DIRECTORY_RE.fullmatch(href)
+                entry for entry in list_entries(month_url)
+                if DIRECTORY_RE.fullmatch(entry)
             }, reverse=True)
         except (HTTPError, URLError, TimeoutError) as error:
             failures.append(f"{month_url}: {error}")
@@ -67,8 +83,8 @@ def latest_apk_url():
             folder_url = urljoin(month_url, folder)
             try:
                 apk_names = [
-                    href for href in list_links(folder_url)
-                    if APK_RE.fullmatch(href)
+                    entry for entry in list_entries(folder_url)
+                    if APK_RE.fullmatch(entry)
                 ]
             except (HTTPError, URLError, TimeoutError) as error:
                 failures.append(f"{folder_url}: {error}")
