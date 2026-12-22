@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shouldRewriteRedirectToGet } from "../src/shared/http-redirect";
+import { shouldRewriteRedirectToGet, shouldStripAuthorizationOnRedirect } from "../src/shared/http-redirect";
 
 describe("HTTP redirect method handling", () => {
   it("rewrites POST to GET for 301 and 302 redirects", () => {
@@ -28,5 +28,22 @@ describe("HTTP redirect method handling", () => {
       expect(shouldRewriteRedirectToGet(status, "PUT")).toBe(false);
       expect(shouldRewriteRedirectToGet(status, "HEAD")).toBe(false);
     }
+  });
+});
+
+
+describe("cross-origin redirect credential handling", () => {
+  it("strips authorization when the redirect changes origin", () => {
+    expect(shouldStripAuthorizationOnRedirect("https://a.example/path", "https://b.example/path")).toBe(true);
+    expect(shouldStripAuthorizationOnRedirect("https://a.example/path", "http://a.example/path")).toBe(true);
+    expect(shouldStripAuthorizationOnRedirect("https://a.example:8443/path", "https://a.example/path")).toBe(true);
+  });
+
+  it("preserves authorization only when the origin is unchanged", () => {
+    expect(shouldStripAuthorizationOnRedirect("https://a.example/one", "https://a.example/two")).toBe(false);
+  });
+
+  it("fails closed for malformed redirect URLs", () => {
+    expect(shouldStripAuthorizationOnRedirect("not a URL", "https://a.example")).toBe(true);
   });
 });

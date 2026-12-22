@@ -1,5 +1,5 @@
 import { listScripts, setScriptValue, deleteScriptValue, getScriptValues } from "../shared/storage";
-import { shouldRewriteRedirectToGet } from "../shared/http-redirect";
+import { shouldRewriteRedirectToGet, shouldStripAuthorizationOnRedirect } from "../shared/http-redirect";
 import { scriptMatches } from "../shared/matcher";
 import { isConnectAllowed } from "../shared/permissions";
 import { hostPatternsForMetadata } from "../shared/permissions";
@@ -245,6 +245,9 @@ async function performXmlHttpRequest(
       if (currentUrl.protocol !== "https:" && currentUrl.protocol !== "http:") {
         throw new Error("Only HTTP and HTTPS URLs are supported.");
       }
+      if (currentUrl.username || currentUrl.password) {
+        throw new Error("Request URLs and redirects must not contain embedded credentials.");
+      }
       if (!isConnectAllowed(script.metadata, currentUrl.href)) {
         throw new Error("Request host is not allowed by this script's @connect metadata.");
       }
@@ -257,7 +260,10 @@ async function performXmlHttpRequest(
       const location = response.headers.get("location");
       if (!location) break;
       if (redirects === 5) throw new Error("Too many redirects.");
-      currentUrl = new URL(location, currentUrl);
+      const nextUrl = new URL(location, currentUrl);
+      if (shouldStripAuthorizationOnRedirect(currentUrl.href, nextUrl.href)) headers.delete("authorization");
+      await response.body?.cancel().catch(() => undefined);
+      currentUrl = nextUrl;
       if (shouldRewriteRedirectToGet(response.status, method)) {
         method = "GET";
         body = undefined;
