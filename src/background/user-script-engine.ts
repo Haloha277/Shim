@@ -177,7 +177,7 @@ function apiBootstrap(script: UserScript, values: Record<string, unknown>, resou
   }
   if (hasGrant(script.metadata, "unsafeWindow")) {
     lines.push("const __shimUnsafeWindow = window.wrappedJSObject;");
-    lines.push("if (__shimUnsafeWindow) Object.defineProperty(globalThis, 'unsafeWindow', { value: __shimUnsafeWindow, configurable: false, enumerable: true, writable: false });");
+    lines.push("if (__shimUnsafeWindow) Object.defineProperty(globalThis, 'unsafeWindow', { value: __shimUnsafeWindow, configurable: false, enumerable: true, writable: false }); else console.warn('[Shim] @grant unsafeWindow is unavailable in this Firefox USER_SCRIPT world; the script remains isolated.');");
   }
   if (hasGrant(script.metadata, LEGACY.addElement!, MODERN.addElement)) {
     lines.push("globalThis.GM_addElement = __shimAddElement;");

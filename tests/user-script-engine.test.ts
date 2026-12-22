@@ -174,6 +174,7 @@ describe("Firefox userscript registration", () => {
     const code = registration.js[0]?.code ?? "";
     expect(code).toContain("window.wrappedJSObject");
     expect(code).toContain("Object.defineProperty(globalThis, 'unsafeWindow'");
+    expect(code).toContain("@grant unsafeWindow is unavailable in this Firefox USER_SCRIPT world");
     expect(() => new Function(code)).not.toThrow();
     const denied = makeScript("// ==UserScript==\n// @name No unsafe window\n// @match https://example.com/*\n// @grant none\n// ==/UserScript==\nconsole.log('safe');");
     const deniedRegistration = await createRegistration(denied, {});

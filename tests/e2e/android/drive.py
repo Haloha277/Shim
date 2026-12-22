@@ -111,7 +111,7 @@ while time.time() < deadline:
                 "PASS: GM_unregisterMenuCommand removes command",
                 "PASS: GM_addElement inserts into page DOM",
                 "PASS: GM_setClipboard writes through extension clipboard permission",
-                "PASS: unsafeWindow exposes page globals only with explicit grant"
+                "PASS: unsafeWindow fails closed when wrappedJSObject is unavailable"
             ]):
                 print("Firefox Android lifecycle E2E: all checks passed")
                 raise SystemExit(0)

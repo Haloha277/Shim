@@ -11,7 +11,7 @@ const output = document.querySelector<HTMLPreElement>("#output");
 const render = async (): Promise<void> => {
   const stored = await browser.storage.local.get("androidE2eResults") as { androidE2eResults?: AndroidE2EResult[] };
   const rows = stored.androidE2eResults ?? [];
-  const menuStatusStored = await browser.storage.local.get("androidMenuE2EStatus") as { androidMenuE2EStatus?: { registered?: boolean; callback?: boolean; unregistered?: boolean; addElement?: boolean; clipboard?: boolean; unsafeWindow?: boolean } };
+  const menuStatusStored = await browser.storage.local.get("androidMenuE2EStatus") as { androidMenuE2EStatus?: { registered?: boolean; callback?: boolean; unregistered?: boolean; addElement?: boolean; clipboard?: boolean; unsafeWindowUnavailable?: boolean } };
   const menuStatus = menuStatusStored.androidMenuE2EStatus ?? {};
   const has = (script: string, predicate: (item: AndroidE2EResult) => boolean): boolean =>
     rows.some((item) => item.script === script && predicate(item));
@@ -28,7 +28,7 @@ const render = async (): Promise<void> => {
     ["GM_unregisterMenuCommand removes command", menuStatus.unregistered === true],
     ["GM_addElement inserts into page DOM", menuStatus.addElement === true],
     ["GM_setClipboard writes through extension clipboard permission", menuStatus.clipboard === true],
-    ["unsafeWindow exposes page globals only with explicit grant", menuStatus.unsafeWindow === true]
+    ["unsafeWindow fails closed when wrappedJSObject is unavailable", menuStatus.unsafeWindowUnavailable === true]
   ] as const;
   if (output) {
     const storedWithDiagnostics = await browser.storage.local.get("androidE2eDiagnostics") as { androidE2eDiagnostics?: string[] };
