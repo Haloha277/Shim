@@ -176,8 +176,7 @@ function apiBootstrap(script: UserScript, values: Record<string, unknown>, resou
     lines.push("__shimGM.unregisterMenuCommand = (id) => __shimUnregisterMenuCommand(id).then(() => undefined);");
   }
   if (hasGrant(script.metadata, "unsafeWindow")) {
-    lines.push("let __shimUnsafeWindow; try { __shimUnsafeWindow = window.wrappedJSObject; } catch { __shimUnsafeWindow = undefined; }");
-    lines.push("if (__shimUnsafeWindow) { try { if (!('unsafeWindow' in globalThis)) Object.defineProperty(globalThis, 'unsafeWindow', { value: __shimUnsafeWindow, configurable: false, enumerable: true, writable: false }); } catch (error) { console.warn('[Shim] Could not expose unsafeWindow safely:', error); } } else { try { if (typeof globalThis.unsafeWindow === 'undefined') console.warn('[Shim] @grant unsafeWindow is unavailable in this Firefox USER_SCRIPT world; the script remains isolated.'); } catch {} }");
+    lines.push("console.warn('[Shim] @grant unsafeWindow is not supported in Firefox MV3 USER_SCRIPT world; page globals remain isolated.');");
   }
   if (hasGrant(script.metadata, LEGACY.addElement!, MODERN.addElement)) {
     lines.push("globalThis.GM_addElement = __shimAddElement;");

@@ -180,7 +180,7 @@ async function restoreLifecycle(): Promise<void> {
 let userScriptMessageListenerRegistered = false;
 const onAndroidUserScriptMessage = async (message: unknown, sender: AndroidMessageSender): Promise<unknown> => {
   if (!message || typeof message !== "object") return;
-  const payload = message as { __shim?: boolean; method?: string; args?: unknown[]; __shimAndroidMenuE2E?: boolean; type?: string; count?: number; ok?: boolean; targetAvailable?: boolean; wrapperAvailable?: boolean; pageGlobalVisible?: boolean; probeError?: string };
+  const payload = message as { __shim?: boolean; method?: string; args?: unknown[]; __shimAndroidMenuE2E?: boolean; type?: string; count?: number; ok?: boolean; targetAvailable?: boolean; pageGlobalVisible?: boolean; probeError?: string };
   if (payload.__shim === true && payload.method === "setClipboard" && sender.userScriptWorldId === "shim-android-menu") {
     await writeClipboard(payload.args?.[0] as string, payload.args?.[1], browser.permissions, navigator.clipboard);
     return true;
@@ -212,7 +212,7 @@ const onAndroidUserScriptMessage = async (message: unknown, sender: AndroidMessa
     if (payload.type === "unsafeWindow") {
       recordDiagnostic("unsafeWindow-probe", {
         ok: payload.ok, targetAvailable: payload.targetAvailable,
-        wrapperAvailable: payload.wrapperAvailable, pageGlobalVisible: payload.pageGlobalVisible,
+        pageGlobalVisible: payload.pageGlobalVisible,
         probeError: payload.probeError
       });
       if (payload.ok === true) menuTest.unsafeWindowUnavailable = true;
@@ -245,12 +245,11 @@ browser.runtime.onMessage.addListener(async (message) => {
     makeScript("android-no-frames", "Android noframes", "run-at document-start\nnoframes", reportBody("no-frames")),
     makeScript("android-document-body", "Android document body", "run-at document-body", reportBody("document-body")),
     makeScript("android-unsafe-window", "Android unsafeWindow", "run-at document-idle\ngrant unsafeWindow", [
-      "let targetAvailable = false, wrapperAvailable = false, pageGlobalVisible = false, probeError = '';",
+      "let targetAvailable = false, pageGlobalVisible = false, probeError = '';",
       "try { targetAvailable = typeof unsafeWindow === 'object'; } catch (error) { probeError = String(error); }",
-      "try { wrapperAvailable = typeof window.wrappedJSObject === 'object'; } catch (error) { probeError = String(error); }",
-      "try { pageGlobalVisible = targetAvailable ? unsafeWindow.__shimPageGlobalProbe === 'from-page-world' : typeof window.__shimPageGlobalProbe !== 'undefined'; } catch (error) { probeError = String(error); }",
-      "const ok = targetAvailable ? pageGlobalVisible : (!wrapperAvailable && !pageGlobalVisible);",
-      "void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: 'unsafeWindow', ok, targetAvailable, wrapperAvailable, pageGlobalVisible, probeError });"
+      "try { pageGlobalVisible = typeof window.__shimPageGlobalProbe !== 'undefined'; } catch (error) { probeError = String(error); }",
+      "const ok = !targetAvailable && !pageGlobalVisible;",
+      "void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: 'unsafeWindow', ok, targetAvailable, pageGlobalVisible, probeError });"
     ].join("\n")),
     makeScript("android-menu", "Android menu and DOM APIs", "run-at document-start\ngrant GM_registerMenuCommand\ngrant GM_unregisterMenuCommand\ngrant GM_addElement\ngrant GM_setClipboard", [
       "const added = GM_addElement('div', { id: 'shim-android-added', textContent: 'added' });",
