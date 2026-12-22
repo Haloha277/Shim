@@ -7,14 +7,17 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: android-lifecycle-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   android-e2e:
     name: Firefox for Android real-browser lifecycle test
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund --legacy-peer-deps
