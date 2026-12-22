@@ -118,6 +118,18 @@ describe("Firefox userscript registration", () => {
     expect(code).toContain("message.includes('aborted')");
     expect(() => new Function(code)).not.toThrow();
   });
+  it("dispatches loadstart and loadend for successful and failed network requests", async () => {
+    const item = makeScript("// ==UserScript==\n// @name Request lifecycle events\n// @match https://example.com/*\n// @grant GM_xmlhttpRequest\n// ==/UserScript==\nGM_xmlhttpRequest({ url: 'https://example.com', onloadstart() {}, onloadend() {} });");
+    const registration = await createRegistration(item, {});
+    const code = registration.js[0]?.code ?? "";
+    expect(code).toContain("call('onloadstart'");
+    expect(code).toContain("call('onloadend'");
+    expect(code).toContain("call('readystatechange', event)");
+    expect(code).toContain("call('timeout', event)");
+    expect(code).toContain("call('abort', event)");
+    expect(code).toContain("call('error', event)");
+    expect(() => new Function(code)).not.toThrow();
+  });
   it("prevents an abort before network-port readiness from dispatching the request", async () => {
     const item = makeScript("// ==UserScript==\n// @name Early abort\n// @match https://example.com/*\n// @grant GM_xmlhttpRequest\n// ==/UserScript==\nGM_xmlhttpRequest({ url: 'https://example.com' });");
     const registration = await createRegistration(item, {});
