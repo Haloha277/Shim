@@ -88,7 +88,7 @@ describe("Firefox userscript registration", () => {
     expect(() => new Function(code)).not.toThrow();
   });
   it("wires intermediate ready-state and download-progress events through the network port", async () => {
-    const item = makeScript("// ==UserScript==\\n// @name Network progress\\n// @match https://example.com/*\\n// @grant GM_xmlhttpRequest\\n// @connect api.example.org\\n// ==/UserScript==\\nGM_xmlhttpRequest({ url: 'https://api.example.org', onprogress() {}, onreadystatechange() {} });");
+    const item = makeScript("// ==UserScript==\n// @name Network progress\n// @match https://example.com/*\n// @grant GM_xmlhttpRequest\n// @connect api.example.org\n// ==/UserScript==\nGM_xmlhttpRequest({ url: 'https://api.example.org', onprogress() {}, onreadystatechange() {} });");
     const registration = await createRegistration(item, {});
     const code = registration.js[0]?.code ?? "";
     expect(code).toContain("shim-network-events");
@@ -109,7 +109,7 @@ describe("Firefox userscript registration", () => {
     expect(() => new Function(code)).not.toThrow();
   });
   it("registers a dedicated network event port only for granted scripts", async () => {
-    const item = makeScript("// ==UserScript==\\n// @name Network event port\\n// @match https://example.com/*\\n// @grant GM_xmlhttpRequest\\n// ==/UserScript==\\nGM_xmlhttpRequest({ url: 'https://example.com' });");
+    const item = makeScript("// ==UserScript==\n// @name Network event port\n// @match https://example.com/*\n// @grant GM_xmlhttpRequest\n// ==/UserScript==\nGM_xmlhttpRequest({ url: 'https://example.com' });");
     const registration = await createRegistration(item, {});
     expect(registration.js[0]?.code).toContain("shim-network-events");
   });
