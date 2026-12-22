@@ -45,7 +45,7 @@ while time.time() < deadline:
     if not button_tapped:
         button_tapped = tap_matching(root, lambda text, desc: "Grant permissions and run Android lifecycle test" in text or "Grant permissions and run Android lifecycle test" in desc)
         if not button_tapped:
-            tap_matching(root, lambda text, desc: any(word in (text + " " + desc).lower() for word in ["start browsing", "skip", "continue", "not now", "no thanks", "start using firefox"]))
+            tap_matching(root, lambda text, desc: any(word in (text + " " + desc).lower() for word in ["ok", "okay", "start browsing", "skip", "continue", "not now", "no thanks", "start using firefox"]))
     elif allow_taps < 3:
         if tap_matching(root, lambda text, desc: text.strip().lower() in {"allow", "allow access", "grant"} or desc.strip().lower() in {"allow", "allow access", "grant"}):
             allow_taps += 1
