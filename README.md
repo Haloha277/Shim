@@ -18,14 +18,14 @@ Implemented:
 - Typecheck, lint, unit tests, Firefox build, web-ext lint, and package CI.
 
 Not yet at Tampermonkey parity:
-- `GM_download` and complete legacy/modern GM API compatibility.
-- Full `GM_xmlhttpRequest` compatibility (upload progress, response streaming, timeout/abort/progress callback semantics) and real Firefox integration tests.
+- Complete legacy/modern GM API compatibility and exact synchronous legacy behavior.
+- Full `GM_xmlhttpRequest` compatibility (upload progress, response streaming, complete callback semantics) and real Firefox integration tests.
 - Full GM API compatibility, including value-change listeners and exact synchronous legacy behavior.
 - Cloud sync.
 - Advanced editor with syntax highlighting, tabs, and metadata editor.
 - Per-site menu, logs, diagnostics, and Firefox Android integration tests.
 
-`GM_xmlhttpRequest` currently supports text, JSON, ArrayBuffer, and Blob response types with a 5 MB response limit. It routes timeout and manual abort to separate callbacks and invokes `onreadystatechange` when the response completes. Intermediate ready states, upload/download progress callbacks, and streaming remain outstanding. The listed GM APIs are an initial compatibility layer and still require real-world Firefox integration tests before they can be considered fully compatible.
+`GM_xmlhttpRequest` currently supports text, JSON, ArrayBuffer, and Blob response types with a 5 MB response limit. It supports text, JSON, ArrayBuffer, and Blob responses (5 MB limit), timeout and manual-abort callbacks, intermediate ready states 1–3, and download progress events when the response stream provides chunks. Ready state 4 is delivered with the final response. Upload progress and response streaming to userscript code remain unsupported. The listed GM APIs are an initial compatibility layer and still require real-world Firefox integration tests before they can be considered fully compatible.
 
 ## Architecture
 

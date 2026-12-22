@@ -87,6 +87,16 @@ describe("Firefox userscript registration", () => {
     expect(code).toContain("new Blob([bytes]");
     expect(() => new Function(code)).not.toThrow();
   });
+  it("wires intermediate ready-state and download-progress events through the network port", async () => {
+    const item = makeScript("// ==UserScript==\\n// @name Network progress\\n// @match https://example.com/*\\n// @grant GM_xmlhttpRequest\\n// @connect api.example.org\\n// ==/UserScript==\\nGM_xmlhttpRequest({ url: 'https://api.example.org', onprogress() {}, onreadystatechange() {} });");
+    const registration = await createRegistration(item, {});
+    const code = registration.js[0]?.code ?? "";
+    expect(code).toContain("shim-network-events");
+    expect(code).toContain("register-network-context");
+    expect(code).toContain("callbacks.onprogress");
+    expect(code).toContain("callbacks.onreadystatechange");
+    expect(() => new Function(code)).not.toThrow();
+  });
   it("routes GM_xmlhttpRequest timeout, abort, and ready-state callbacks separately", async () => {
     const item = makeScript("// ==UserScript==\n// @name Request lifecycle\n// @match https://example.com/*\n// @grant GM_xmlhttpRequest\n// @connect api.example.org\n// ==/UserScript==\nGM_xmlhttpRequest({ url: 'https://api.example.org', ontimeout() {}, onabort() {}, onreadystatechange() {} });");
     const registration = await createRegistration(item, {});
@@ -97,6 +107,11 @@ describe("Firefox userscript registration", () => {
     expect(code).toContain("message.includes('timed out')");
     expect(code).toContain("message.includes('aborted')");
     expect(() => new Function(code)).not.toThrow();
+  });
+  it("registers a dedicated network event port only for granted scripts", async () => {
+    const item = makeScript("// ==UserScript==\\n// @name Network event port\\n// @match https://example.com/*\\n// @grant GM_xmlhttpRequest\\n// ==/UserScript==\\nGM_xmlhttpRequest({ url: 'https://example.com' });");
+    const registration = await createRegistration(item, {});
+    expect(registration.js[0]?.code).toContain("shim-network-events");
   });
   it("does not expose network request APIs without a grant", async () => {
     const item = makeScript("// ==UserScript==\n// @name No network\n// @match https://example.com/*\n// @grant none\n// ==/UserScript==\nconsole.log('safe');");

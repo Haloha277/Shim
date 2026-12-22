@@ -25,6 +25,7 @@ const valueListenerPorts = new Map<UserScriptPort, { scriptId: string; contextId
 const activeRequests = new Map<string, AbortController>();
 const activeDownloads = new Map<string, { downloadId: number; scriptId: string; worldId: string; requestId: string }>();
 const downloadEventPorts = new Map<UserScriptPort, { scriptId: string; worldId: string }>();
+const networkEventPorts = new Map<UserScriptPort, { scriptId: string; worldId: string }>();
 type ShimDownloadsApi = { download(options: { url: string; filename?: string; saveAs?: boolean; conflictAction?: "uniquify" | "overwrite" | "prompt"; method?: string; body?: string; headers?: Array<{ name: string; value: string }> }): Promise<number>; cancel(id: number): Promise<void>; onChanged?: { addListener(listener: (delta: { id: number; state?: { current: string }; error?: { current: string } }) => void): void } };
 const downloadsApi = (browser as unknown as { downloads?: ShimDownloadsApi }).downloads;
 
@@ -95,8 +96,28 @@ function broadcastValueChange(
 
 function onUserScriptConnect(port: UserScriptPort): void {
   const worldId = port.sender?.userScriptWorldId;
-  if (!worldId || (port.name !== "shim-value-listeners" && port.name !== "shim-download-events")) {
+  if (!worldId || (port.name !== "shim-value-listeners" && port.name !== "shim-download-events" && port.name !== "shim-network-events")) {
     try { port.disconnect(); } catch { /* Port already closed. */ }
+    return;
+  }
+  if (port.name === "shim-network-events") {
+    port.onMessage.addListener((message) => {
+      if (!message || typeof message !== "object") return;
+      const payload = message as { __shim?: boolean; type?: string };
+      if (payload.__shim !== true || payload.type !== "register-network-context") return;
+      void listScripts().then((scripts) => {
+        const script = scripts.find((item) => item.enabled && worldIdFor(item.id) === worldId);
+        if (!script || !isGrantAllowed(script, "xmlHttpRequest")) {
+          try { port.disconnect(); } catch { /* Port already closed. */ }
+          return;
+        }
+        networkEventPorts.set(port, { scriptId: script.id, worldId });
+      }).catch((error: unknown) => {
+        console.error("[Shim] Could not register a network event port:", error);
+        try { port.disconnect(); } catch { /* Port already closed. */ }
+      });
+    });
+    port.onDisconnect.addListener(() => networkEventPorts.delete(port));
     return;
   }
   if (port.name === "shim-download-events") {
@@ -161,6 +182,14 @@ downloadsApi?.onChanged?.addListener((delta) => {
   if (state === "complete" || state === "interrupted") finishDownload(delta.id, state, delta.error?.current);
 });
 
+function emitNetworkEvent(worldId: string, requestId: string, event: Record<string, unknown>): void {
+  for (const [port, context] of networkEventPorts) {
+    if (context.worldId !== worldId) continue;
+    try { port.postMessage({ __shim: true, requestId, ...event }); }
+    catch { networkEventPorts.delete(port); }
+  }
+}
+
 async function performXmlHttpRequest(
   script: UserScript,
   worldId: string,
@@ -172,6 +201,7 @@ async function performXmlHttpRequest(
   const controller = new AbortController();
   const requestKey = worldId + ":" + requestId;
   activeRequests.set(requestKey, controller);
+  emitNetworkEvent(worldId, requestId, { type: "request-state", readyState: 1 });
   const method = String(details.method || "GET").toUpperCase();
   if (!["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"].includes(method)) {
     activeRequests.delete(requestKey);
@@ -229,6 +259,9 @@ async function performXmlHttpRequest(
       }
     }
     if (!response || response.type === "opaqueredirect") throw new Error("The server returned an unreadable redirect.");
+    emitNetworkEvent(worldId, requestId, { type: "request-state", readyState: 2 });
+    const contentLength = Number(response.headers.get("content-length"));
+    const lengthComputable = Number.isFinite(contentLength) && contentLength >= 0;
     const reader = response.body?.getReader();
     const chunks: Uint8Array[] = [];
     let total = 0;
@@ -242,6 +275,8 @@ async function performXmlHttpRequest(
           throw new Error("Response exceeded the 5 MB safety limit.");
         }
         chunks.push(value);
+        emitNetworkEvent(worldId, requestId, { type: "request-state", readyState: 3 });
+        emitNetworkEvent(worldId, requestId, { type: "progress", loaded: total, ...(lengthComputable ? { total: contentLength } : {}), lengthComputable });
       }
     }
     const bytes = new Uint8Array(total);
@@ -277,6 +312,7 @@ async function performXmlHttpRequest(
   } catch (error) {
     if (controller.signal.aborted) {
       const reason = controller.signal.reason === "timeout" ? "timeout" : "abort";
+      emitNetworkEvent(worldId, requestId, { type: "request-aborted", reason });
       throw new Error(reason === "timeout" ? "The request timed out." : "The request was aborted.");
     }
     throw error;
