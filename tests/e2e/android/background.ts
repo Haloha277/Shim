@@ -90,6 +90,12 @@ function hasExpectedResults(): boolean {
     has("all-frames", (item) => item.frameId === 0 && item.href.includes("#shim-hash"));
 }
 
+function maybeOpenResultsPage(): void {
+  if (resultsPageOpened || !hasExpectedResults()) return;
+  resultsPageOpened = true;
+  void browser.tabs.create({ url: browser.runtime.getURL("tests/e2e/android/results.html") });
+}
+
 async function restoreLifecycle(): Promise<void> {
   const currentApi = getApi();
   if (!currentApi) throw new Error("Firefox userScripts API is unavailable.");
@@ -178,7 +184,7 @@ const onAndroidUserScriptMessage = (message: unknown, sender: AndroidMessageSend
     const tabId = sender.tab?.id, id = payload.args?.[0];
     if (Number.isInteger(tabId) && (typeof id === "string" || typeof id === "number")) {
       menuTest.registered = true;
-      void updateMenuTestStatus();
+      void updateMenuTestStatus().then(maybeOpenResultsPage);
       const api = getApi();
       if (api) {
         const commandId = JSON.stringify(String(id));
@@ -192,11 +198,11 @@ const onAndroidUserScriptMessage = (message: unknown, sender: AndroidMessageSend
     return;
   }
   if (payload.__shim === true && payload.method === "unregisterMenuCommand" && sender.userScriptWorldId === "shim-android-menu") {
-    menuTest.unregistered = true; void updateMenuTestStatus(); return;
+    menuTest.unregistered = true; void updateMenuTestStatus().then(maybeOpenResultsPage); return;
   }
   if (payload.__shimAndroidMenuE2E === true && sender.userScriptWorldId === "shim-android-menu") {
     menuTest.callback = payload.type === "callback" && payload.count === 1;
-    void updateMenuTestStatus(); return;
+    void updateMenuTestStatus().then(maybeOpenResultsPage); return;
   }
   const result = message as Partial<AndroidE2EResult>;
   if (result.__shimAndroidE2E !== true || typeof result.script !== "string" ||
@@ -206,10 +212,7 @@ const onAndroidUserScriptMessage = (message: unknown, sender: AndroidMessageSend
   received.push({ ...result as AndroidE2EResult, frameId: sender.frameId ?? -1 });
   void browser.storage.local.set({ androidE2eResults: received });
   console.info("[SHIM_ANDROID_E2E_RESULT] " + JSON.stringify(received[received.length - 1]));
-  if (!resultsPageOpened && hasExpectedResults()) {
-    resultsPageOpened = true;
-    void browser.tabs.create({ url: browser.runtime.getURL("tests/e2e/android/results.html") });
-  }
+  maybeOpenResultsPage();
 };
 function ensureUserScriptMessageListener(): void {
   if (userScriptMessageListenerRegistered || !runtime.onUserScriptMessage) return;
