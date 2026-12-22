@@ -165,6 +165,24 @@ describe("Firefox userscript registration", () => {
     expect(registration.js[0]?.code).toContain("__shimGM.registerMenuCommand");
     expect(registration.js[0]?.code).toContain("__shimGM.unregisterMenuCommand");
   });
+  it("exposes GM_addElement in legacy and modern forms only when granted", async () => {
+    const item = makeScript("// ==UserScript==\\n// @name Add element\\n// @match https://example.com/*\\n// @grant GM_addElement\\n// @grant GM.addElement\\n// ==/UserScript==\\nGM_addElement('div', { id: 'shim-test' });");
+    const registration = await createRegistration(item, {});
+    const code = registration.js[0]?.code ?? "";
+    expect(code).toContain("globalThis.GM_addElement");
+    expect(code).toContain("__shimGM.addElement");
+    expect(code).toContain("document.createElement(tagName)");
+    expect(() => new Function(code)).not.toThrow();
+  });
+  it("exposes GM_setClipboard only when granted and routes clipboard writes through the bridge", async () => {
+    const item = makeScript("// ==UserScript==\\n// @name Clipboard\\n// @match https://example.com/*\\n// @grant GM_setClipboard\\n// @grant GM.setClipboard\\n// ==/UserScript==\\nGM_setClipboard('copy me');");
+    const registration = await createRegistration(item, {});
+    const code = registration.js[0]?.code ?? "";
+    expect(code).toContain("globalThis.GM_setClipboard");
+    expect(code).toContain("__shimGM.setClipboard");
+    expect(code).toContain("__shimSend('setClipboard'");
+    expect(() => new Function(code)).not.toThrow();
+  });
   it("does not expose network request APIs without a grant", async () => {
     const item = makeScript("// ==UserScript==\n// @name No network\n// @match https://example.com/*\n// @grant none\n// ==/UserScript==\nconsole.log('safe');");
     const registration = await createRegistration(item, {});

@@ -26,6 +26,7 @@ const notice = $<HTMLElement>("#notice");
 const searchInput = $<HTMLInputElement>("#search");
 const permissionButton = $<HTMLButtonElement>("#execution-permission");
 const downloadPermissionButton = $<HTMLButtonElement>("#download-permission");
+const clipboardPermissionButton = $<HTMLButtonElement>("#clipboard-permission");
 let editingId: string | null = null;
 let currentScripts: UserScript[] = [];
 
@@ -157,6 +158,11 @@ async function importSource(source: string): Promise<void> {
 }
 
 
+async function refreshClipboardPermission(): Promise<void> {
+  const granted = await permissionsApi.contains({ permissions: ["clipboardWrite"] });
+  clipboardPermissionButton.disabled = granted;
+  clipboardPermissionButton.textContent = granted ? "✓ Clipboard access enabled" : "Enable clipboard access";
+}
 async function refreshDownloadPermission(): Promise<void> {
   const granted = await permissionsApi.contains({ permissions: ["downloads"] });
   downloadPermissionButton.disabled = granted;
@@ -171,6 +177,18 @@ downloadPermissionButton.addEventListener("click", async () => {
   } catch (error) {
     notify(error instanceof Error ? error.message : "Could not request download permission.", "error");
     await refreshDownloadPermission();
+  }
+});
+
+clipboardPermissionButton.addEventListener("click", async () => {
+  try {
+    clipboardPermissionButton.disabled = true;
+    const granted = await permissionsApi.request({ permissions: ["clipboardWrite"] });
+    await refreshClipboardPermission();
+    notify(granted ? "Clipboard access enabled. GM_setClipboard is now available to scripts that declare @grant GM_setClipboard." : "Clipboard permission was not granted.", granted ? "success" : "error");
+  } catch (error) {
+    notify(error instanceof Error ? error.message : "Could not request clipboard permission.", "error");
+    await refreshClipboardPermission();
   }
 });
 
@@ -361,13 +379,15 @@ $("#check-updates").addEventListener("click", () => void checkForUpdates());
 
 searchInput.addEventListener("input", renderList);
 permissionsApi.onAdded.addListener((details) => { if (details.permissions.includes("userScripts")) void refreshExecutionPermission();
-  if (details.permissions.includes("downloads")) void refreshDownloadPermission(); });
+  if (details.permissions.includes("downloads")) void refreshDownloadPermission();
+  if (details.permissions.includes("clipboardWrite")) void refreshClipboardPermission(); });
 permissionsApi.onRemoved.addListener((details) => {
   if (details.permissions.includes("userScripts")) {
     void refreshExecutionPermission(); notify("Execution permission was revoked. Enabled scripts are paused.", "error");
   }
   if (details.permissions.includes("downloads")) { void refreshDownloadPermission(); notify("Download permission was revoked. GM_download is unavailable.", "error"); }
+  if (details.permissions.includes("clipboardWrite")) { void refreshClipboardPermission(); notify("Clipboard permission was revoked. GM_setClipboard is unavailable.", "error"); }
 });
-void Promise.all([refresh(), refreshExecutionPermission(), refreshDownloadPermission()]).catch((error: unknown) => {
+void Promise.all([refresh(), refreshExecutionPermission(), refreshDownloadPermission(), refreshClipboardPermission()]).catch((error: unknown) => {
   notify(error instanceof Error ? error.message : "Could not initialize Shim.", "error");
 });

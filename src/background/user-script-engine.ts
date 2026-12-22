@@ -41,6 +41,7 @@ const LEGACY: Record<string, string> = {
   listValues: "GM_listValues", addValueChangeListener: "GM_addValueChangeListener",
   removeValueChangeListener: "GM_removeValueChangeListener", openInTab: "GM_openInTab",
   download: "GM_download", notification: "GM_notification", xmlHttpRequest: "GM_xmlhttpRequest",
+  addElement: "GM_addElement", setClipboard: "GM_setClipboard",
   registerMenuCommand: "GM_registerMenuCommand", unregisterMenuCommand: "GM_unregisterMenuCommand"
 };
 const MODERN: Record<string, string> = {
@@ -48,6 +49,7 @@ const MODERN: Record<string, string> = {
   listValues: "GM.listValues", addValueChangeListener: "GM.addValueChangeListener",
   removeValueChangeListener: "GM.removeValueChangeListener", openInTab: "GM.openInTab",
   download: "GM.download", notification: "GM.notification", xmlHttpRequest: "GM.xmlHttpRequest",
+  addElement: "GM.addElement", setClipboard: "GM.setClipboard",
   registerMenuCommand: "GM.registerMenuCommand", unregisterMenuCommand: "GM.unregisterMenuCommand"
 };
 export function worldIdFor(id: string): string {
@@ -89,6 +91,20 @@ function apiBootstrap(script: UserScript, values: Record<string, unknown>, resou
     "const pending = __shimSend('registerMenuCommand', [id, command.name, { accessKey: options.accessKey, title: options.title }]); pending.catch(() => {}); return { id, pending };",
     "};",
     "const __shimUnregisterMenuCommand = (id) => { const key = String(id); const removed = globalThis.__shimMenuCommands.delete(key); return removed ? __shimSend('unregisterMenuCommand', [id]) : Promise.resolve(false); };",
+    "const __shimAddElement = (...args) => {",
+    "let parent, tagName, attributes;",
+    "if (typeof args[0] === 'string') { tagName = args[0]; attributes = args[1] || {}; parent = document.head || document.body || document.documentElement; }",
+    "else { parent = args[0]; tagName = args[1]; attributes = args[2] || {}; }",
+    "if (!parent || typeof parent.appendChild !== 'function' || typeof tagName !== 'string' || !/^[a-z][a-z0-9-]*$/i.test(tagName) || !attributes || typeof attributes !== 'object' || Array.isArray(attributes)) return null;",
+    "try { const element = document.createElement(tagName); for (const [name, value] of Object.entries(attributes)) {",
+    "if (!/^[a-zA-Z_:][a-zA-Z0-9:._-]*$/.test(name) || name.toLowerCase() === 'srcdoc' || value === undefined || value === null) continue;",
+    "if (/^on/i.test(name)) { if (typeof value === 'function' && name in element) element[name] = value; continue; }",
+    "if (name === 'style' && typeof value === 'object') { Object.assign(element.style, value); continue; }",
+    "if (name in element) { try { element[name] = value; continue; } catch {} }",
+    "if (typeof value === 'boolean') { if (value) element.setAttribute(name, ''); else element.removeAttribute(name); } else element.setAttribute(name, String(value));",
+    "} parent.appendChild(element); return element; } catch { return null; }",
+    "};",
+    "const __shimSetClipboard = (data, info) => __shimSend('setClipboard', [String(data), info === undefined ? 'text' : info]);",
     "const __shimValueListeners = new Map(); let __shimListenerSequence = 1; let __shimContextId = \"\"; let __shimNotifyValueChange = () => {};"
   ];
   if (hasGrant(script.metadata, "GM_info")) lines.push("Object.defineProperty(globalThis, 'GM_info', { value: __shimInfo });");
@@ -158,6 +174,14 @@ function apiBootstrap(script: UserScript, values: Record<string, unknown>, resou
   if (hasGrant(script.metadata, LEGACY.unregisterMenuCommand!, MODERN.unregisterMenuCommand)) {
     lines.push("globalThis.GM_unregisterMenuCommand = (id) => { void __shimUnregisterMenuCommand(id).catch(() => {}); };");
     lines.push("__shimGM.unregisterMenuCommand = (id) => __shimUnregisterMenuCommand(id).then(() => undefined);");
+  }
+  if (hasGrant(script.metadata, LEGACY.addElement!, MODERN.addElement)) {
+    lines.push("globalThis.GM_addElement = __shimAddElement;");
+    lines.push("__shimGM.addElement = (...args) => Promise.resolve(__shimAddElement(...args));");
+  }
+  if (hasGrant(script.metadata, LEGACY.setClipboard!, MODERN.setClipboard)) {
+    lines.push("globalThis.GM_setClipboard = (data, info, callback) => { const pending = __shimSetClipboard(data, info); if (typeof callback === 'function') pending.then(() => callback(), (error) => callback(error)); };");
+    lines.push("__shimGM.setClipboard = (data, info) => __shimSetClipboard(data, info).then(() => undefined);");
   }
   if (hasGrant(script.metadata, LEGACY.xmlHttpRequest!, MODERN.xmlHttpRequest)) {
     lines.push("const __shimDecodeBinary = (value) => { const raw = atob(value.data); const bytes = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i); return value.__shimBinary === 'blob' ? new Blob([bytes], { type: value.type || 'application/octet-stream' }) : bytes.buffer; };");
