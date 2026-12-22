@@ -111,8 +111,8 @@ describe("Firefox userscript registration", () => {
     const item = makeScript("// ==UserScript==\n// @name Request lifecycle\n// @match https://example.com/*\n// @grant GM_xmlhttpRequest\n// @connect api.example.org\n// ==/UserScript==\nGM_xmlhttpRequest({ url: 'https://api.example.org', ontimeout() {}, onabort() {}, onreadystatechange() {} });");
     const registration = await createRegistration(item, {});
     const code = registration.js[0]?.code ?? "";
-    expect(code).toContain("details.ontimeout");
-    expect(code).toContain("details.onabort");
+    expect(code).toContain("callbacks.ontimeout");
+    expect(code).toContain("callbacks.onabort");
     expect(code).toContain("details.onreadystatechange");
     expect(code).toContain("message.includes('timed out')");
     expect(code).toContain("message.includes('aborted')");
