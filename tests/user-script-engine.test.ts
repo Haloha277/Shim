@@ -23,7 +23,8 @@ describe("Firefox userscript registration", () => {
     expect(registration.js).toHaveLength(1);
     expect(registration.js[0]?.code).toContain("GM_getValue");
     expect(registration.js[0]?.code).toContain("GM_setValue");
-    const code = registration.js[0]?.code ?? "";\n    expect(code.indexOf("if (!(m.match")).toBeLessThan(code.indexOf("const __shimValues"));
+    const code = registration.js[0]?.code ?? "";
+    expect(code.indexOf("if (!(m.match")).toBeLessThan(code.indexOf("const __shimValues"));
     expect(() => new Function(registration.js[0]?.code ?? "")).not.toThrow();
 
   });
