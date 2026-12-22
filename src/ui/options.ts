@@ -1,1 +1,273 @@
-import{listScripts}from"../shared/storage";const root=document.querySelector<HTMLElement>("#script-list");async function render(){if(!root)return;const scripts=await listScripts();if(!scripts.length)return;root.replaceChildren(...scripts.map(script=>{const card=document.createElement("article");card.className="script-card";const title=document.createElement("h2");title.textContent=script.metadata.name;const desc=document.createElement("p");desc.textContent=script.metadata.description??"No description provided.";const meta=document.createElement("small");meta.textContent=`${script.metadata.match.length} match rules · ${script.metadata.grants.length} grants`;card.append(title,desc,meta);return card}))}void render();
+import { parseMetadata } from "../shared/metadata";
+import { deleteScript, listScripts, saveScript } from "../shared/storage";
+import type { UserScript } from "../shared/types";
+
+const $ = <T extends HTMLElement>(selector: string): T => {
+  const element = document.querySelector<T>(selector);
+  if (!element) throw new Error(`Missing UI element: ${selector}`);
+  return element;
+};
+
+const listRoot = $<HTMLElement>("#script-list");
+const editorDialog = $<HTMLDialogElement>("#editor-dialog");
+const urlDialog = $<HTMLDialogElement>("#url-dialog");
+const sourceInput = $<HTMLTextAreaElement>("#script-source");
+const notice = $<HTMLElement>("#notice");
+const searchInput = $<HTMLInputElement>("#search");
+let editingId: string | null = null;
+let currentScripts: UserScript[] = [];
+
+function notify(message: string, kind: "success" | "error" = "success"): void {
+  notice.textContent = message;
+  notice.className = `notice ${kind}`;
+  notice.hidden = false;
+}
+
+function closeDialogs(): void {
+  editorDialog.close();
+  urlDialog.close();
+}
+
+function validateSource(source: string): ReturnType<typeof parseMetadata> {
+  if (!source.trim()) throw new Error("Script source cannot be empty.");
+  if (source.length > 2_000_000) throw new Error("Script is larger than the 2 MB safety limit.");
+  const metadata = parseMetadata(source);
+  if (!metadata.match.length && !metadata.include.length) {
+    throw new Error("Add at least one @match or @include rule before saving.");
+  }
+  return metadata;
+}
+
+async function refresh(): Promise<void> {
+  currentScripts = await listScripts();
+  const enabled = currentScripts.filter((script) => script.enabled).length;
+  $("#total-count").textContent = String(currentScripts.length);
+  $("#enabled-count").textContent = String(enabled);
+  $("#disabled-count").textContent = String(currentScripts.length - enabled);
+  renderList();
+}
+
+function renderList(): void {
+  const query = searchInput.value.trim().toLocaleLowerCase();
+  const filtered = currentScripts.filter((script) =>
+    [script.metadata.name, script.metadata.description ?? "", script.metadata.author ?? ""]
+      .join(" ").toLocaleLowerCase().includes(query)
+  );
+  if (!filtered.length) {
+    const empty = document.createElement("section");
+    empty.className = "empty";
+    const icon = document.createElement("div");
+    icon.className = "empty-icon";
+    icon.textContent = query ? "⌕" : "⌘";
+    const title = document.createElement("h2");
+    title.textContent = query ? "No matching scripts" : "Your library is empty";
+    const detail = document.createElement("p");
+    detail.textContent = query
+      ? "Try another search term."
+      : "Create a script, install one from a URL, or import a local .user.js file.";
+    empty.append(icon, title, detail);
+    listRoot.replaceChildren(empty);
+    return;
+  }
+
+  const fragment = document.createDocumentFragment();
+  for (const script of filtered) {
+    const card = document.createElement("article");
+    card.className = "script-card";
+
+    const main = document.createElement("div");
+    main.className = "script-main";
+    const titleRow = document.createElement("div");
+    titleRow.className = "script-title-row";
+    const title = document.createElement("h2");
+    title.textContent = script.metadata.name;
+    const status = document.createElement("span");
+    status.className = script.enabled ? "pill enabled" : "pill disabled";
+    status.textContent = script.enabled ? "Enabled" : "Disabled";
+    titleRow.append(title, status);
+
+    const description = document.createElement("p");
+    description.className = "script-description";
+    description.textContent = script.metadata.description || "No description provided.";
+    const details = document.createElement("div");
+    details.className = "script-meta";
+    details.textContent = [
+      script.metadata.version ? `v${script.metadata.version}` : "No version",
+      `${script.metadata.match.length + script.metadata.include.length} URL rules`,
+      `${script.metadata.grants.length} grants`,
+      script.metadata.author || "Unknown author"
+    ].join(" · ");
+    main.append(titleRow, description, details);
+
+    const actions = document.createElement("div");
+    actions.className = "script-actions";
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "button secondary compact";
+    toggle.textContent = script.enabled ? "Disable" : "Enable";
+    toggle.addEventListener("click", () => void toggleScript(script));
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "button secondary compact";
+    edit.textContent = "Edit";
+    edit.addEventListener("click", () => openEditor(script));
+    const exportButton = document.createElement("button");
+    exportButton.type = "button";
+    exportButton.className = "button secondary compact";
+    exportButton.textContent = "Export";
+    exportButton.addEventListener("click", () => downloadText(`${safeFilename(script.metadata.name)}.user.js`, script.source));
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "button danger compact";
+    remove.textContent = "Delete";
+    remove.addEventListener("click", () => void removeScript(script));
+    actions.append(toggle, edit, exportButton, remove);
+    card.append(main, actions);
+    fragment.append(card);
+  }
+  listRoot.replaceChildren(fragment);
+}
+
+function safeFilename(name: string): string {
+  return name.replace(/[^a-z0-9-_]+/gi, "-").replace(/^-|-$/g, "").slice(0, 64) || "userscript";
+}
+
+function downloadText(filename: string, content: string): void {
+  const url = URL.createObjectURL(new Blob([content], { type: "text/javascript;charset=utf-8" }));
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
+
+function openEditor(script?: UserScript): void {
+  editingId = script?.id ?? null;
+  $("#editor-title").textContent = script ? `Edit: ${script.metadata.name}` : "New userscript";
+  sourceInput.value = script?.source ?? [
+    "// ==UserScript==",
+    "// @name         New script",
+    "// @namespace    local.shim",
+    "// @version      1.0.0",
+    "// @description  Describe what this script does",
+    "// @match        https://example.com/*",
+    "// @grant        none",
+    "// ==/UserScript==",
+    "",
+    "(() => {",
+    '  "use strict";',
+    "  // Your code here",
+    "})();",
+    ""
+  ].join("\n");
+  $("#editor-validation").textContent = "Scripts are saved locally. Execution is not enabled in this build.";
+  editorDialog.showModal();
+}
+
+async function persistSource(source: string, existing?: UserScript): Promise<void> {
+  const metadata = validateSource(source);
+  const now = Date.now();
+  const script: UserScript = {
+    id: existing?.id ?? crypto.randomUUID(),
+    source,
+    metadata,
+    enabled: existing?.enabled ?? false,
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now
+  };
+  await saveScript(script);
+  await refresh();
+}
+
+async function toggleScript(script: UserScript): Promise<void> {
+  await saveScript({ ...script, enabled: !script.enabled, updatedAt: Date.now() });
+  await refresh();
+  notify(`${script.metadata.name} is now ${script.enabled ? "disabled" : "enabled"}.`);
+}
+
+async function removeScript(script: UserScript): Promise<void> {
+  if (!window.confirm(`Delete “${script.metadata.name}”? This cannot be undone.`)) return;
+  await deleteScript(script.id);
+  await refresh();
+  notify(`Deleted ${script.metadata.name}.`);
+}
+
+async function importSource(source: string): Promise<void> {
+  const metadata = validateSource(source);
+  const duplicate = currentScripts.find((script) =>
+    script.metadata.name === metadata.name &&
+    (script.metadata.namespace ?? "") === (metadata.namespace ?? "")
+  );
+  if (duplicate && !window.confirm(`“${metadata.name}” is already installed. Replace it?`)) return;
+  await persistSource(source, duplicate);
+  notify(duplicate ? `Updated ${metadata.name}.` : `Installed ${metadata.name}.`);
+}
+
+$("#new-script").addEventListener("click", () => openEditor());
+$("#install-url").addEventListener("click", () => urlDialog.showModal());
+$("#import-file").addEventListener("click", () => $("#file-picker").click());
+$("#file-picker").addEventListener("change", async (event) => {
+  const file = (event.currentTarget as HTMLInputElement).files?.[0];
+  if (!file) return;
+  try {
+    await importSource(await file.text());
+  } catch (error) {
+    notify(error instanceof Error ? error.message : "Could not import this file.", "error");
+  }
+  (event.currentTarget as HTMLInputElement).value = "";
+});
+
+$("#editor-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    const existing = editingId ? currentScripts.find((script) => script.id === editingId) : undefined;
+    await persistSource(sourceInput.value, existing);
+    notify(existing ? "Script changes saved." : "Script added to your library.");
+    editorDialog.close();
+  } catch (error) {
+    $("#editor-validation").textContent = error instanceof Error ? error.message : "Could not save script.";
+  }
+});
+
+$("#cancel-editor").addEventListener("click", () => editorDialog.close());
+$("#close-editor").addEventListener("click", () => editorDialog.close());
+$("#cancel-url").addEventListener("click", () => urlDialog.close());
+$("#close-url").addEventListener("click", () => urlDialog.close());
+
+$("#url-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = $<HTMLButtonElement>("#fetch-url");
+  const input = $<HTMLInputElement>("#script-url");
+  try {
+    const url = new URL(input.value);
+    if (url.protocol !== "https:" && url.protocol !== "http:") {
+      throw new Error("Only HTTP and HTTPS script URLs are supported.");
+    }
+    button.disabled = true;
+    button.textContent = "Fetching…";
+    const response = await fetch(url.href, { credentials: "omit", redirect: "follow" });
+    if (!response.ok) throw new Error(`Download failed: HTTP ${response.status}.`);
+    const declaredLength = Number(response.headers.get("content-length") ?? 0);
+    if (declaredLength > 2_000_000) throw new Error("The remote script exceeds the 2 MB safety limit.");
+    const source = await response.text();
+    await importSource(source);
+    urlDialog.close();
+    input.value = "";
+  } catch (error) {
+    notify(error instanceof Error ? error.message : "Could not fetch this URL.", "error");
+  } finally {
+    button.disabled = false;
+    button.textContent = "Fetch script";
+  }
+});
+
+$("#export-all").addEventListener("click", () => {
+  const payload = JSON.stringify({ format: "shim-script-export", version: 1, exportedAt: new Date().toISOString(), scripts: currentScripts }, null, 2);
+  downloadText("shim-scripts-backup.json", payload);
+  notify(`Exported ${currentScripts.length} script(s).`);
+});
+searchInput.addEventListener("input", renderList);
+
+void refresh().catch((error: unknown) => {
+  notify(error instanceof Error ? error.message : "Could not load your script library.", "error");
+});

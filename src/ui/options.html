@@ -1,1 +1,88 @@
-<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Shim Dashboard</title></head><body><main class="dashboard"><aside><div class="brand"><span class="mark">S</span><span>Shim</span></div><nav><button class="active">Scripts</button><button disabled>Settings</button><button disabled>Logs</button></nav><small>EARLY ACCESS · 0.1.0</small></aside><section class="workspace"><header><div><p class="eyebrow">LIBRARY</p><h1>My Scripts</h1><p class="muted">Manage userscripts installed in Firefox.</p></div><button disabled>Install script</button></header><div id="script-list" class="script-list"><article class="empty"><div class="empty-icon">⌘</div><h2>No scripts yet</h2><p>The installer and editor are the next implementation milestone.</p></article></div></section></main><script type="module" src="./options.ts"></script><link rel="stylesheet" href="./style.css"></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Shim Dashboard</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="dashboard">
+    <aside class="sidebar">
+      <div class="brand"><span class="mark">S</span><span>Shim</span><span class="version">0.2.0</span></div>
+      <nav aria-label="Main navigation">
+        <button class="nav-item active" type="button" aria-current="page">Scripts</button>
+        <button class="nav-item" type="button" disabled title="Coming in a future release">Settings</button>
+        <button class="nav-item" type="button" disabled title="Coming in a future release">Logs</button>
+      </nav>
+      <div class="sidebar-foot"><span class="status-dot"></span> Firefox extension · Local storage</div>
+    </aside>
+
+    <section class="workspace">
+      <header class="page-header">
+        <div>
+          <p class="eyebrow">LIBRARY / USERSCRIPTS</p>
+          <h1>My Scripts</h1>
+          <p class="muted">Install and manage scripts in your browser.</p>
+        </div>
+        <div class="header-actions">
+          <button id="export-all" class="button secondary" type="button">Export all</button>
+          <button id="new-script" class="button primary" type="button">＋ New script</button>
+        </div>
+      </header>
+
+      <section class="toolbar" aria-label="Script tools">
+        <label class="search-wrap"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Search scripts…" autocomplete="off"></label>
+        <button id="install-url" class="button secondary" type="button">Install from URL</button>
+        <button id="import-file" class="button secondary" type="button">Import file</button>
+        <input id="file-picker" type="file" accept=".js,.user.js,.txt,application/javascript,text/plain" hidden>
+      </section>
+
+      <div class="stats">
+        <div class="stat"><strong id="total-count">0</strong><span>Total scripts</span></div>
+        <div class="stat"><strong id="enabled-count">0</strong><span>Enabled</span></div>
+        <div class="stat"><strong id="disabled-count">0</strong><span>Disabled</span></div>
+      </div>
+
+      <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+      <div id="script-list" class="script-list" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <dialog id="editor-dialog" class="editor-dialog">
+    <form id="editor-form" method="dialog">
+      <div class="dialog-header">
+        <div><p class="eyebrow">SCRIPT WORKSPACE</p><h2 id="editor-title">New userscript</h2></div>
+        <button id="close-editor" class="icon-button" type="button" aria-label="Close editor">×</button>
+      </div>
+      <label class="field-label" for="script-name">Script source</label>
+      <p class="field-help">Include a valid <code>// ==UserScript==</code> metadata block at the top.</p>
+      <textarea id="script-source" class="code-editor" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Userscript source"></textarea>
+      <div class="editor-footer">
+        <span id="editor-validation" class="validation" role="status">Changes are stored locally in Firefox.</span>
+        <div class="header-actions">
+          <button id="cancel-editor" class="button secondary" type="button">Cancel</button>
+          <button id="save-script" class="button primary" type="submit">Save script</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="url-dialog" class="url-dialog">
+    <form id="url-form" method="dialog">
+      <div class="dialog-header">
+        <div><p class="eyebrow">INSTALLATION</p><h2>Install from URL</h2></div>
+        <button id="close-url" class="icon-button" type="button" aria-label="Close">×</button>
+      </div>
+      <label class="field-label" for="script-url">Userscript URL</label>
+      <input id="script-url" class="text-input" type="url" placeholder="https://example.com/script.user.js" required>
+      <p class="field-help">Only HTTP and HTTPS URLs are accepted. Review script permissions before enabling scripts.</p>
+      <div class="editor-footer">
+        <span></span><div class="header-actions"><button id="cancel-url" class="button secondary" type="button">Cancel</button><button id="fetch-url" class="button primary" type="submit">Fetch script</button></div>
+      </div>
+    </form>
+  </dialog>
+  <script type="module" src="./options.ts"></script>
+</body>
+</html>
