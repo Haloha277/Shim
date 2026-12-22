@@ -3,6 +3,7 @@ set -euo pipefail
 
 python3 tests/e2e/android/download_firefox_apk.py
 timeout 120s adb install -r /tmp/fenix.apk
+python3 tests/e2e/android/prepare_firefox_android.py
 
 python3 -m http.server 8765 --directory tests/e2e/android/fixture >/tmp/shim-fixture-1.log 2>&1 &
 python3 -m http.server 8766 --directory tests/e2e/android/fixture >/tmp/shim-fixture-2.log 2>&1 &
