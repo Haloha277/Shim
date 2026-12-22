@@ -175,6 +175,10 @@ function apiBootstrap(script: UserScript, values: Record<string, unknown>, resou
     lines.push("globalThis.GM_unregisterMenuCommand = (id) => { void __shimUnregisterMenuCommand(id).catch(() => {}); };");
     lines.push("__shimGM.unregisterMenuCommand = (id) => __shimUnregisterMenuCommand(id).then(() => undefined);");
   }
+  if (hasGrant(script.metadata, "unsafeWindow")) {
+    lines.push("const __shimUnsafeWindow = window.wrappedJSObject;");
+    lines.push("if (__shimUnsafeWindow) Object.defineProperty(globalThis, 'unsafeWindow', { value: __shimUnsafeWindow, configurable: false, enumerable: true, writable: false });");
+  }
   if (hasGrant(script.metadata, LEGACY.addElement!, MODERN.addElement)) {
     lines.push("globalThis.GM_addElement = __shimAddElement;");
     lines.push("__shimGM.addElement = (...args) => Promise.resolve(__shimAddElement(...args));");
