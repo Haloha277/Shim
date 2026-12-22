@@ -26,7 +26,7 @@ export interface UserScriptsAPI {
     injectImmediately: boolean;
   }): Promise<Array<{ documentId?: string; frameId: number; error?: string }>>;
 }
-export interface UserScriptMessageSender { userScriptWorldId?: string; }
+export interface UserScriptMessageSender { userScriptWorldId?: string; tab?: { id?: number }; frameId?: number; documentId?: string; }
 export interface UserScriptPort {
   name: string;
   sender?: UserScriptMessageSender;
@@ -40,13 +40,15 @@ const LEGACY: Record<string, string> = {
   getValue: "GM_getValue", setValue: "GM_setValue", deleteValue: "GM_deleteValue",
   listValues: "GM_listValues", addValueChangeListener: "GM_addValueChangeListener",
   removeValueChangeListener: "GM_removeValueChangeListener", openInTab: "GM_openInTab",
-  download: "GM_download", notification: "GM_notification", xmlHttpRequest: "GM_xmlhttpRequest"
+  download: "GM_download", notification: "GM_notification", xmlHttpRequest: "GM_xmlhttpRequest",
+  registerMenuCommand: "GM_registerMenuCommand", unregisterMenuCommand: "GM_unregisterMenuCommand"
 };
 const MODERN: Record<string, string> = {
   getValue: "GM.getValue", setValue: "GM.setValue", deleteValue: "GM.deleteValue",
   listValues: "GM.listValues", addValueChangeListener: "GM.addValueChangeListener",
   removeValueChangeListener: "GM.removeValueChangeListener", openInTab: "GM.openInTab",
-  download: "GM.download", notification: "GM.notification", xmlHttpRequest: "GM.xmlHttpRequest"
+  download: "GM.download", notification: "GM.notification", xmlHttpRequest: "GM.xmlHttpRequest",
+  registerMenuCommand: "GM.registerMenuCommand", unregisterMenuCommand: "GM.unregisterMenuCommand"
 };
 export function worldIdFor(id: string): string {
   return "shim-" + id.replace(/[^a-zA-Z0-9-]/g, "-");
@@ -77,6 +79,17 @@ function apiBootstrap(script: UserScript, values: Record<string, unknown>, resou
     "const __shimSend = (method, args) => browser.runtime.sendMessage({ __shim: true, method, args });",
     "const __shimNetworkCallbacks = new Map();",
     "const __shimGM = {};",
+    "globalThis.__shimMenuCommands = new Map(); let __shimMenuSequence = 1;",
+    "const __shimRegisterMenuCommand = (name, callback, optionsOrAccessKey) => {",
+    "if (typeof callback !== 'function') throw new TypeError('GM_registerMenuCommand requires a callback.');",
+    "const options = typeof optionsOrAccessKey === 'string' ? { accessKey: optionsOrAccessKey } : (optionsOrAccessKey && typeof optionsOrAccessKey === 'object' ? optionsOrAccessKey : {});",
+    "const id = options.id !== undefined ? options.id : __shimMenuSequence++;",
+    "if (typeof id !== 'string' && typeof id !== 'number') throw new TypeError('Invalid menu command ID.');",
+    "const command = { callback, name: String(name).slice(0, 256) }; globalThis.__shimMenuCommands.set(String(id), command);",
+    "void __shimSend('registerMenuCommand', [id, command.name, { accessKey: options.accessKey, title: options.title }]).catch(() => {}); return id;",
+    "};",
+    "const __shimUnregisterMenuCommand = (id) => { const key = String(id); const removed = globalThis.__shimMenuCommands.delete(key); if (removed) void __shimSend('unregisterMenuCommand', [id]).catch(() => {}); };"
+
     "const __shimValueListeners = new Map(); let __shimListenerSequence = 1; let __shimContextId = \"\"; let __shimNotifyValueChange = () => {};"
   ];
   if (hasGrant(script.metadata, "GM_info")) lines.push("Object.defineProperty(globalThis, 'GM_info', { value: __shimInfo });");
@@ -138,6 +151,14 @@ function apiBootstrap(script: UserScript, values: Record<string, unknown>, resou
   if (hasGrant(script.metadata, LEGACY.notification!, MODERN.notification)) {
     lines.push("globalThis.GM_notification = (details, title) => __shimSend('notification', [details, title]);");
     lines.push("__shimGM.notification = globalThis.GM_notification;");
+  }
+  if (hasGrant(script.metadata, LEGACY.registerMenuCommand!, MODERN.registerMenuCommand)) {
+    lines.push("globalThis.GM_registerMenuCommand = __shimRegisterMenuCommand;");
+    lines.push("__shimGM.registerMenuCommand = (name, callback, options) => Promise.resolve(__shimRegisterMenuCommand(name, callback, options));");
+  }
+  if (hasGrant(script.metadata, LEGACY.unregisterMenuCommand!, MODERN.unregisterMenuCommand)) {
+    lines.push("globalThis.GM_unregisterMenuCommand = __shimUnregisterMenuCommand;");
+    lines.push("__shimGM.unregisterMenuCommand = (id) => { __shimUnregisterMenuCommand(id); return Promise.resolve(); };");
   }
   if (hasGrant(script.metadata, LEGACY.xmlHttpRequest!, MODERN.xmlHttpRequest)) {
     lines.push("const __shimDecodeBinary = (value) => { const raw = atob(value.data); const bytes = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i); return value.__shimBinary === 'blob' ? new Blob([bytes], { type: value.type || 'application/octet-stream' }) : bytes.buffer; };");

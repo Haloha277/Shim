@@ -1,4 +1,4 @@
-import { listScripts, setScriptValue, deleteScriptValue, getScriptValues } from "../shared/storage";
+import { listScripts, saveScript, setScriptValue, deleteScriptValue, getScriptValues } from "../shared/storage";
 import { shouldRewriteRedirectToGet, shouldStripAuthorizationOnRedirect } from "../shared/http-redirect";
 import { scriptMatches } from "../shared/matcher";
 import { isConnectAllowed } from "../shared/permissions";
@@ -30,6 +30,16 @@ const cancelledRequests = new Set<string>();
 const activeDownloads = new Map<string, { downloadId: number; scriptId: string; worldId: string; requestId: string }>();
 const downloadEventPorts = new Map<UserScriptPort, { scriptId: string; worldId: string }>();
 const networkEventPorts = new Map<UserScriptPort, { scriptId: string; worldId: string }>();
+type MenuCommand = { tabId: number; scriptId: string; worldId: string; commandId: string; caption: string; title?: string; accessKey?: string; documentId?: string };
+const menuCommands = new Map<string, MenuCommand>();
+const menuCommandKey = (tabId: number, scriptId: string, commandId: string): string => tabId + ":" + scriptId + ":" + commandId;
+const clearMenuCommandsForTab = (tabId: number): void => {
+  for (const [key, command] of menuCommands) if (command.tabId === tabId) menuCommands.delete(key);
+};
+browser.tabs.onRemoved.addListener(clearMenuCommandsForTab);
+(browser.webNavigation as unknown as { onCommitted: { addListener(listener: (details: { tabId: number; frameId: number }) => void): void } }).onCommitted.addListener((details) => {
+  if (details.frameId === 0) clearMenuCommandsForTab(details.tabId);
+});
 type ShimDownloadsApi = { download(options: { url: string; filename?: string; saveAs?: boolean; conflictAction?: "uniquify" | "overwrite" | "prompt"; method?: string; body?: string; headers?: Array<{ name: string; value: string }> }): Promise<number>; cancel(id: number): Promise<void>; onChanged?: { addListener(listener: (delta: { id: number; state?: { current: string }; error?: { current: string } }) => void): void } };
 const downloadsApi = (browser as unknown as { downloads?: ShimDownloadsApi }).downloads;
 
@@ -446,6 +456,31 @@ async function onUserScriptMessage(message: unknown, sender: UserScriptMessageSe
       }
       return true;
     }
+    case "registerMenuCommand": {
+      const tabId = sender.tab?.id;
+      if (!Number.isInteger(tabId) || sender.frameId !== 0) return false;
+      const commandId = first, caption = payload.args[1];
+      const options = payload.args[2] && typeof payload.args[2] === "object" ? payload.args[2] as { title?: unknown; accessKey?: unknown } : {};
+      if ((typeof commandId !== "string" && typeof commandId !== "number") || typeof caption !== "string" || !caption.trim() || caption.length > 256) {
+        throw new Error("Invalid userscript menu command.");
+      }
+      const key = menuCommandKey(tabId as number, script.id, String(commandId));
+      const count = [...menuCommands.values()].filter((item) => item.tabId === tabId && item.scriptId === script.id).length;
+      if (!menuCommands.has(key) && count >= 100) throw new Error("A script cannot register more than 100 menu commands per tab.");
+      menuCommands.set(key, {
+        tabId: tabId as number, scriptId: script.id, worldId: sender.userScriptWorldId!,
+        commandId: String(commandId), caption: caption.trim(),
+        ...(typeof options.title === "string" ? { title: options.title.slice(0, 512) } : {}),
+        ...(typeof options.accessKey === "string" ? { accessKey: options.accessKey.slice(0, 1) } : {}),
+        ...(sender.documentId ? { documentId: sender.documentId } : {})
+      });
+      return true;
+    }
+    case "unregisterMenuCommand": {
+      const tabId = sender.tab?.id;
+      if (!Number.isInteger(tabId) || (typeof first !== "string" && typeof first !== "number")) return false;
+      return menuCommands.delete(menuCommandKey(tabId as number, script.id, String(first)));
+    }
     case "download": {
       if (typeof first !== "string" || first.length > 128) throw new Error("Invalid download request ID.");
       const details = payload.args[1];
@@ -536,9 +571,50 @@ void initialize().catch((error: unknown) => console.error("[Shim] Startup failed
 
 browser.runtime.onMessage.addListener(async (message) => {
   if (!message || typeof message !== "object") return undefined;
-  const request = message as { type?: string; href?: string };
+  const request = message as { type?: string; href?: string; tabId?: number; scriptId?: string; commandId?: string; enabled?: boolean };
   if (request.type === "SHIM_GET_MATCHING_SCRIPTS" && typeof request.href === "string") {
     return (await listScripts()).filter((script) => script.enabled && scriptMatches(script.metadata, request.href as string));
+  }
+  if (request.type === "SHIM_GET_SITE_STATE" && typeof request.href === "string" && Number.isInteger(request.tabId)) {
+    const scripts = (await listScripts()).filter((script) => scriptMatches(script.metadata, request.href as string));
+    return {
+      scripts: scripts.map((script) => ({ id: script.id, name: script.metadata.name, description: script.metadata.description || "", enabled: script.enabled, origins: hostPatternsForMetadata(script.metadata) })),
+      menuCommands: [...menuCommands.values()].filter((item) => item.tabId === request.tabId).map(({ scriptId, commandId, caption, title, accessKey }) => ({ scriptId, commandId, caption, title, accessKey }))
+    };
+  }
+  if (request.type === "SHIM_SET_SITE_SCRIPT_ENABLED" && typeof request.scriptId === "string" && typeof request.href === "string" && typeof request.enabled === "boolean") {
+    const scripts = await listScripts();
+    const script = scripts.find((item) => item.id === request.scriptId && scriptMatches(item.metadata, request.href as string));
+    if (!script) throw new Error("This script does not match the current site.");
+    if (request.enabled && !(await permissions.contains({ permissions: ["userScripts"], origins: hostPatternsForMetadata(script.metadata) }))) {
+      throw new Error("Execution and site permissions must be granted before enabling this script.");
+    }
+    await saveScript({ ...script, enabled: request.enabled, updatedAt: Date.now() });
+    if (!request.enabled && Number.isInteger(request.tabId)) {
+      for (const [key, command] of menuCommands) if (command.scriptId === script.id && command.tabId === request.tabId) menuCommands.delete(key);
+    }
+    return { ok: true };
+  }
+  if (request.type === "SHIM_RUN_MENU_COMMAND" && Number.isInteger(request.tabId) && typeof request.scriptId === "string" && typeof request.commandId === "string") {
+    const tabId = request.tabId as number;
+    const command = menuCommands.get(menuCommandKey(tabId, request.scriptId, request.commandId));
+    if (!command) throw new Error("This menu command is no longer available. Reload the page and try again.");
+    const tab = await browser.tabs.get(tabId);
+    if (!tab.url || !/^https?:/i.test(tab.url)) throw new Error("Menu commands are unavailable on this page.");
+    const scripts = await listScripts();
+    const script = scripts.find((item) => item.id === command.scriptId && item.enabled && scriptMatches(item.metadata, tab.url!));
+    if (!script) { menuCommands.delete(menuCommandKey(tabId, command.scriptId, command.commandId)); throw new Error("The userscript is no longer enabled for this page."); }
+    const api = getUserScriptsApi();
+    if (!api) throw new Error("Firefox userScripts API is unavailable.");
+    const commandId = JSON.stringify(command.commandId);
+    const result = await api.execute({
+      target: { tabId, ...(command.documentId ? { documentIds: [command.documentId] } : { frameIds: [0] }) },
+      js: [{ code: "globalThis.__shimMenuCommands?.get(" + commandId + ")?.callback?.(new MouseEvent('click'));" }],
+      world: "USER_SCRIPT", worldId: command.worldId, injectImmediately: true
+    });
+    const failed = result.find((item) => item.error);
+    if (failed) throw new Error(failed.error);
+    return { ok: true };
   }
   if (request.type === "SHIM_GET_STATUS") {
     const scripts: UserScript[] = await listScripts();
