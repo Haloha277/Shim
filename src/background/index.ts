@@ -4,7 +4,7 @@ import { createRegistration, isGrantAllowed, worldIdFor } from "./user-script-en
 import type { UserScriptsAPI, UserScriptMessageSender } from "./user-script-engine";
 import type { UserScript } from "../shared/types";
 
-const userScripts = (browser as unknown as { userScripts?: UserScriptsAPI }).userScripts;
+function getUserScriptsApi(): UserScriptsAPI | undefined {\n  return (browser as unknown as { userScripts?: UserScriptsAPI }).userScripts;\n}
 const runtime = browser.runtime as typeof browser.runtime & {
   onUserScriptMessage?: { addListener(listener: (message: unknown, sender: UserScriptMessageSender) => Promise<unknown> | unknown): void };
 };
@@ -83,7 +83,7 @@ browser.runtime.onMessage.addListener(async (message) => {
   }
   if (request.type === "SHIM_GET_STATUS") {
     const scripts: UserScript[] = await listScripts();
-    return { total: scripts.length, enabled: scripts.filter((script) => script.enabled).length, executionAvailable: Boolean(userScripts && await hasPermission()) };
+    return { total: scripts.length, enabled: scripts.filter((script) => script.enabled).length, executionAvailable: Boolean(getUserScriptsApi() && await hasPermission()) };
   }
   return undefined;
 });
