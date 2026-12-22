@@ -239,7 +239,7 @@ browser.runtime.onMessage.addListener(async (message) => {
     makeScript("android-document-body", "Android document body", "run-at document-body", reportBody("document-body")),
     makeScript("android-unsafe-window", "Android unsafeWindow", "run-at document-idle\ngrant unsafeWindow", [
       "const target = typeof unsafeWindow === 'object' ? unsafeWindow : null;",
-      "const wrapperAvailable = typeof window.wrappedJSObject === 'object';",
+      "let wrapperAvailable = false; try { wrapperAvailable = typeof window.wrappedJSObject === 'object'; } catch {}",
       "const pageGlobalVisible = typeof window.__shimPageGlobalProbe !== 'undefined';",
       "void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: 'unsafeWindow', ok: !target && !wrapperAvailable && !pageGlobalVisible });"
     ].join("\n")),
