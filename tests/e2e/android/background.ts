@@ -149,7 +149,7 @@ browser.runtime.onMessage.addListener(async (message) => {
   if (!getApi()) throw new Error("Firefox userScripts API is unavailable.");
   const definitions = [
     makeScript("android-all-frames", "Android all frames", "run-at document-start", reportBody("all-frames")),
-    makeScript("android-no-frames", "Android noframes", "run-at document-start\\nnoframes", reportBody("no-frames")),
+    makeScript("android-no-frames", "Android noframes", "run-at document-start\nnoframes", reportBody("no-frames")),
     makeScript("android-document-body", "Android document body", "run-at document-body", reportBody("document-body"))
   ];
   received.length = 0;
