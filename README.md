@@ -1,27 +1,51 @@
 # Shim
 
-Shim is a Firefox-first userscript manager. Its goal is feature and behavior parity with established userscript managers while maintaining an independent implementation, UI, and security model.
+Shim is a Firefox-first userscript manager. The project aims for broad compatibility with established userscript managers while maintaining an independent implementation, UI, and security model.
 
-## Status
+## Current status — 0.2.0
 
-**0.1.0 foundation — not yet a functional userscript runner.** This commit establishes the extension shell, metadata parsing, URL matching, local script storage, capability-policy primitives, and CI. Script execution intentionally remains disabled until the isolated execution sandbox and privileged API bridge are implemented and tested.
+The extension now has its first Firefox userscript execution milestone. It uses Firefox's dedicated Manifest V3 `userScripts` API, not string evaluation in a regular extension content script. Scripts are registered in isolated `USER_SCRIPT` worlds with a distinct world per script. Execution is gated by Firefox's optional `userScripts` permission, requested from a user action.
+
+Implemented:
+- Userscript metadata parsing and URL matching.
+- Local script storage and per-script GM value storage.
+- Dashboard CRUD, import from URL/file, search, enable/disable, and export.
+- Firefox `userScripts` registration and synchronization.
+- Isolated per-script execution worlds and a grant-checked message bridge.
+- Initial GM APIs: `GM_info`, `GM_addStyle`, `GM_getValue`, `GM_setValue`, `GM_deleteValue`, `GM_listValues`, `GM_openInTab`, and `GM_notification`.
+- Typecheck, lint, unit tests, Firefox build, web-ext lint, and package CI.
+
+Not yet at Tampermonkey parity:
+- `GM_xmlhttpRequest`, `GM_download`, `GM_getResourceText/URL`, and `@require` with integrity checks.
+- Full GM API compatibility, including value-change listeners and exact synchronous legacy behavior.
+- Update engine, update review/diff, encrypted backup/restore, sync.
+- Advanced editor with syntax highlighting, tabs, and metadata editor.
+- Per-site menu, logs, diagnostics, and Firefox Android integration tests.
+
+The listed GM APIs are an initial compatibility layer and still require real-world Firefox integration tests before they can be considered fully compatible.
 
 ## Architecture
 
-- `src/background`: extension background coordinator and message routing.
-- `src/content`: content-side document lifecycle entry point.
+- `src/background`: extension background coordinator and userscript registration/GM bridge.
+- `src/background/user-script-engine.ts`: Firefox userScripts registration, matching guard, and per-script API bootstrap.
 - `src/shared`: metadata model/parser, URL matcher, permission policy, and storage.
 - `src/ui`: popup and dashboard.
-- `tests`: unit tests for metadata and matching behavior.
+- `tests`: metadata, matching, and registration tests.
 - `.github/workflows/ci.yml`: automated verification and Firefox package artifact.
 
-## Security invariants
+## Security model
 
-1. Never execute a userscript before metadata validation and URL eligibility checks.
-2. Unknown or undeclared capabilities are denied by default.
-3. `@connect`, privileged GM APIs, and page-world access must be mediated by explicit policy.
-4. Do not expose extension secrets or privileged APIs directly to page context.
-5. Script execution stays gated until sandbox isolation, lifecycle ordering, and bridge tests exist.
+1. Arbitrary userscript code is registered through Firefox's dedicated `userScripts` API.
+2. Scripts run in Firefox's isolated `USER_SCRIPT` world, not the page's `MAIN` world.
+3. Each script receives a separate `worldId`.
+4. The `userScripts` permission is optional and requested from an explicit user action.
+5. GM bridge messages are associated with the sender's registered script world and checked against that script's `@grant` declarations.
+6. Unimplemented privileged capabilities are not exposed.
+7. URL matching is rechecked inside the isolated script before the userscript source runs.
+
+## Firefox compatibility
+
+The Manifest V3 `userScripts` API is available in Firefox 136 and later. Shim therefore sets Firefox 136 as its minimum supported version and declares `userScripts` as an optional permission.
 
 ## Development
 
@@ -37,19 +61,18 @@ npx web-ext lint --source-dir dist
 npm run package:firefox
 ```
 
-## Compatibility direction
-
-Firefox desktop first, then Firefox for Android after validating API and UI differences. Manifest V3 is the current target; Firefox-specific background and packaging behavior must be verified in CI and on actual Firefox builds.
-
 ## Roadmap
 
 - [x] Extension scaffold and CI
-- [x] Userscript metadata parser foundation
-- [x] URL match/exclude foundation
-- [x] Local storage foundation
-- [ ] Installer and metadata validation UX
-- [ ] Editor and syntax tooling
-- [ ] Sandboxed execution lifecycle
-- [ ] GM API compatibility bridge and permission prompts
-- [ ] Updates, resources, imports/exports, and backup
-- [ ] Logs, diagnostics, and mobile-specific UI
+- [x] Metadata parser and URL matching foundation
+- [x] Local script storage and dashboard CRUD
+- [x] Basic import/export and URL installer
+- [x] Firefox MV3 isolated userscript execution
+- [x] Initial grant-gated GM bridge
+- [ ] Full GM API compatibility and permission-specific capabilities
+- [ ] `@require`, `@resource`, and integrity verification
+- [ ] Update engine and safe update review
+- [ ] Encrypted backup and restore
+- [ ] Advanced editor, syntax highlighting, and tabs
+- [ ] Per-site menu, logs, and diagnostics
+- [ ] Firefox Android UI and integration testing

@@ -112,10 +112,10 @@ function candidateGlobs(metadata: UserScriptMetadata): string[] {
   return patterns.map((pattern) => pattern === "<all_urls>" ? "*" : pattern);
 }
 
-export async function createRegistration(script: UserScript): Promise<RegisteredUserScript> {
+export async function createRegistration(script: UserScript, initialValues?: Record<string, unknown>): Promise<RegisteredUserScript> {
   const grants = script.metadata.grants.filter((grant) => grant !== "none");
   const js: Array<{ code: string }> = [];
-  if (grants.length) js.push({ code: apiBootstrap(script, await getScriptValues(script.id)) });
+  if (grants.length) js.push({ code: apiBootstrap(script, initialValues ?? await getScriptValues(script.id)) });
   js.push({ code: matchGuard(script.metadata, script.source) });
   return {
     id: script.id, js, matches: ["<all_urls>"], includeGlobs: candidateGlobs(script.metadata),
