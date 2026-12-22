@@ -100,13 +100,14 @@ function onUserScriptConnect(port: UserScriptPort): void {
     const payload = message as { __shim?: boolean; type?: string; contextId?: string };
     if (payload.__shim !== true || payload.type !== "register-value-context" ||
         typeof payload.contextId !== "string" || payload.contextId.length > 128) return;
+    const contextId = payload.contextId;
     void listScripts().then((scripts) => {
       const script = scripts.find((item) => item.enabled && worldIdFor(item.id) === worldId);
       if (!script || !isGrantAllowed(script, "addValueChangeListener")) {
         try { port.disconnect(); } catch { /* Port already closed. */ }
         return;
       }
-      valueListenerPorts.set(port, { scriptId: script.id, contextId: payload.contextId });
+      valueListenerPorts.set(port, { scriptId: script.id, contextId });
     }).catch((error: unknown) => {
       console.error("[Shim] Could not register a value listener port:", error);
       try { port.disconnect(); } catch { /* Port already closed. */ }
