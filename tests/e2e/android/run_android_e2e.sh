@@ -3,6 +3,12 @@ set -euo pipefail
 
 python3 tests/e2e/android/download_firefox_apk.py
 timeout 120s adb install -r /tmp/fenix.apk
+
+adb shell wm size 720x1280 || true
+adb shell wm density 240 || true
+adb shell settings put global window_animation_scale 0 || true
+adb shell settings put global transition_animation_scale 0 || true
+adb shell settings put global animator_duration_scale 0 || true
 python3 tests/e2e/android/prepare_firefox_android.py
 
 python3 -m http.server 8765 --directory tests/e2e/android/fixture >/tmp/shim-fixture-1.log 2>&1 &

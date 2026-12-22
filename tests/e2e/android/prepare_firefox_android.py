@@ -8,15 +8,25 @@ PACKAGE = "org.mozilla.fenix"
 WINDOW_XML = "/tmp/shim-firefox-window.xml"
 
 
-def adb(*args, check=True, timeout=15):
-    return subprocess.run(
-        ["adb", *args], check=check, text=True, capture_output=True, timeout=timeout
-    )
+def adb(*args, check=True, timeout=30):
+    try:
+        return subprocess.run(
+            ["adb", *args], check=check, text=True, capture_output=True, timeout=timeout
+        )
+    except subprocess.TimeoutExpired as error:
+        stdout = error.stdout.decode(errors="replace") if isinstance(error.stdout, bytes) else (error.stdout or "")
+        stderr = error.stderr.decode(errors="replace") if isinstance(error.stderr, bytes) else (error.stderr or "")
+        return subprocess.CompletedProcess(["adb", *args], 124, stdout, stderr or "adb command timed out")
 
 
 def dump_ui():
-    adb("shell", "uiautomator", "dump", "/sdcard/window.xml", check=False, timeout=20)
-    adb("pull", "/sdcard/window.xml", WINDOW_XML, check=False)
+    result = adb("shell", "uiautomator", "dump", "--compressed", "/sdcard/window.xml", check=False, timeout=45)
+    if result.returncode != 0:
+        print("uiautomator dump did not complete: " + (result.stderr or result.stdout))
+        return None
+    pulled = adb("pull", "/sdcard/window.xml", WINDOW_XML, check=False, timeout=30)
+    if pulled.returncode != 0:
+        return None
     try:
         return ET.parse(WINDOW_XML).getroot()
     except (OSError, ET.ParseError):

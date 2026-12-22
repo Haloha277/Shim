@@ -4,12 +4,14 @@ import xml.etree.ElementTree as ET
 
 def adb(*args, check=True):
     try:
-        return subprocess.run(["adb", *args], check=check, text=True, capture_output=True, timeout=8)
+        return subprocess.run(["adb", *args], check=check, text=True, capture_output=True, timeout=20)
     except subprocess.TimeoutExpired as error:
-        return subprocess.CompletedProcess(["adb", *args], 124, error.stdout or "", error.stderr or "adb command timed out")
+        stdout = error.stdout.decode(errors="replace") if isinstance(error.stdout, bytes) else (error.stdout or "")
+        stderr = error.stderr.decode(errors="replace") if isinstance(error.stderr, bytes) else (error.stderr or "")
+        return subprocess.CompletedProcess(["adb", *args], 124, stdout, stderr or "adb command timed out")
 
 def dump_ui():
-    adb("shell", "uiautomator", "dump", "/sdcard/window.xml", check=False)
+    adb("shell", "uiautomator", "dump", "--compressed", "/sdcard/window.xml", check=False)
     adb("pull", "/sdcard/window.xml", "/tmp/shim-android-window.xml", check=False)
     try:
         return ET.parse("/tmp/shim-android-window.xml").getroot()
