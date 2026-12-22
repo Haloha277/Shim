@@ -193,6 +193,8 @@ describe("document-body lifecycle scheduler", () => {
     const code = wrapDocumentBody("globalThis.__shimBodyRan = true;");
     expect(code).toContain("if (execute()) return;");
     expect(code).toContain("observer?.disconnect()");
+    expect(code).toContain("let executed = false");
+    expect(code).toContain("if (executed || !document.body) return false;");
     expect(code).toContain("observer = undefined");
     expect(code).toContain("observer.observe(document, { childList: true, subtree: true })");
     expect(() => new Function(code)).not.toThrow();

@@ -176,8 +176,10 @@ export function wrapDocumentBody(code: string): string {
   return [
     "(() => {",
     "let observer;",
+    "let executed = false;",
     "const execute = () => {",
-    "if (!document.body) return false;",
+    "if (executed || !document.body) return false;",
+    "executed = true;",
     "observer?.disconnect();",
     "observer = undefined;",
     code,

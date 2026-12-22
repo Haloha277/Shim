@@ -68,8 +68,8 @@ async function syncScripts(): Promise<void> {
     }
   }
   await api.unregister();
-  if (registrations.length) await api.register(registrations);
   lifecycleRegistrations.clear();
+  if (registrations.length) await api.register(registrations);
   for (const [id, item] of nextLifecycleRegistrations) lifecycleRegistrations.set(id, item);
 }
 
