@@ -11,8 +11,12 @@ def adb(*args, check=True):
         return subprocess.CompletedProcess(["adb", *args], 124, stdout, stderr or "adb command timed out")
 
 def dump_ui():
-    adb("shell", "uiautomator", "dump", "--compressed", "/sdcard/window.xml", check=False)
-    adb("pull", "/sdcard/window.xml", "/tmp/shim-android-window.xml", check=False)
+    result = adb("shell", "uiautomator", "dump", "--compressed", "/sdcard/window.xml", check=False)
+    if result.returncode != 0:
+        return None
+    pulled = adb("pull", "/sdcard/window.xml", "/tmp/shim-android-window.xml", check=False)
+    if pulled.returncode != 0:
+        return None
     try:
         return ET.parse("/tmp/shim-android-window.xml").getroot()
     except (OSError, ET.ParseError):
