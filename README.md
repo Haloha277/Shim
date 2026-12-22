@@ -19,13 +19,13 @@ Implemented:
 
 Not yet at Tampermonkey parity:
 - `GM_download` and complete legacy/modern GM API compatibility.
-- Full `GM_xmlhttpRequest` compatibility (binary response types, upload progress, response streaming, and complete callback semantics) and real Firefox integration tests.
+- Full `GM_xmlhttpRequest` compatibility (upload progress, response streaming, timeout/abort/progress callback semantics) and real Firefox integration tests.
 - Full GM API compatibility, including value-change listeners and exact synchronous legacy behavior.
 - Cloud sync.
 - Advanced editor with syntax highlighting, tabs, and metadata editor.
 - Per-site menu, logs, diagnostics, and Firefox Android integration tests.
 
-The listed GM APIs are an initial compatibility layer and still require real-world Firefox integration tests before they can be considered fully compatible.
+`GM_xmlhttpRequest` currently supports text, JSON, ArrayBuffer, and Blob response types with a 5 MB response limit. Upload/download progress callbacks, streaming, and complete timeout/abort callback semantics remain outstanding. The listed GM APIs are an initial compatibility layer and still require real-world Firefox integration tests before they can be considered fully compatible.
 
 ## Architecture
 
