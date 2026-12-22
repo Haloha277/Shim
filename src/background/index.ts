@@ -268,7 +268,7 @@ async function performXmlHttpRequest(
       status: response.status,
       statusText: response.statusText,
       finalUrl: currentUrl.href,
-      responseHeaders: responseHeaders.join("\\r\\n")
+      responseHeaders: responseHeaders.join("\r\n")
     };
     emitNetworkEvent(worldId, requestId, { type: "request-state", readyState: 2, ...responseEvent });
     const contentLength = Number(response.headers.get("content-length"));
@@ -312,13 +312,10 @@ async function performXmlHttpRequest(
         ...(responseType === "blob" ? { type: response.headers.get("content-type") || "application/octet-stream" } : {})
       };
     }
-    const responseHeaders: string[] = [];
-    response.headers.forEach((value, name) => responseHeaders.push(name + ": " + value));
     return {
-      readyState: 4, status: response.status, statusText: response.statusText,
-      finalUrl: currentUrl.href, responseText: responseType === "arraybuffer" || responseType === "blob" ? null : responseText,
-      response: responseValue,
-      responseHeaders: responseHeaders.join("\r\n")
+      readyState: 4, ...responseEvent,
+      responseText: responseType === "arraybuffer" || responseType === "blob" ? null : responseText,
+      response: responseValue
     };
   } catch (error) {
     if (controller.signal.aborted) {
