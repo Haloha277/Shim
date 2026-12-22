@@ -15,7 +15,7 @@ const manifest = {
   optional_permissions: ["userScripts"],
   optional_host_permissions: ["<all_urls>"],
   background: { scripts: ["background.js"] },
-  action: { default_title: "Shim Android E2E", default_popup: "popup.html" }
+  action: { default_title: "Shim Android E2E", default_popup: "tests/e2e/android/popup.html" }
 };
 
 export default defineConfig({

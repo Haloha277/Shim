@@ -119,7 +119,7 @@ async function restoreLifecycle(): Promise<void> {
     );
     if (!resultsPageOpened && hasExpectedResults()) {
       resultsPageOpened = true;
-      void browser.tabs.create({ url: browser.runtime.getURL("results.html") });
+      void browser.tabs.create({ url: browser.runtime.getURL("tests/e2e/android/results.html") });
     }
   })().finally(() => {
     lifecycleRestorePromise = undefined;
@@ -140,7 +140,7 @@ const onAndroidUserScriptMessage = (message: unknown, sender: AndroidMessageSend
   console.info("[SHIM_ANDROID_E2E_RESULT] " + JSON.stringify(received[received.length - 1]));
   if (!resultsPageOpened && hasExpectedResults()) {
     resultsPageOpened = true;
-    void browser.tabs.create({ url: browser.runtime.getURL("results.html") });
+    void browser.tabs.create({ url: browser.runtime.getURL("tests/e2e/android/results.html") });
   }
 };
 function ensureUserScriptMessageListener(): void {
@@ -171,7 +171,7 @@ browser.runtime.onMessage.addListener(async (message) => {
 });
 
 const openRunnerPage = (): void => {
-  void browser.tabs.create({ url: browser.runtime.getURL("popup.html") });
+  void browser.tabs.create({ url: browser.runtime.getURL("tests/e2e/android/popup.html") });
 };
 if (getApi()) void restoreLifecycle().catch((error: unknown) => console.error("[SHIM_ANDROID_E2E] Restore failed:", error));
 browser.runtime.onInstalled.addListener(openRunnerPage);
