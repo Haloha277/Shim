@@ -25,12 +25,23 @@ jobs:
       - run: npm install --no-audit --no-fund --legacy-peer-deps
       - run: npm run build:android-e2e
       - run: npx web-ext lint --source-dir android-e2e-dist
+      - name: Enable KVM for hardware-accelerated Android Emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -e /dev/kvm
+          sudo chmod 666 /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
           arch: x86_64
-          profile: pixel_6
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot
+          profile: pixel_5
+          cores: 4
+          ram-size: 4096M
+          disk-size: 8G
+          emulator-options: -no-snapshot-load -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          emulator-boot-timeout: 600
           script: |
             set -euo pipefail
             curl --connect-timeout 20 --max-time 120 -fsSL "https://firefox-ci-tc.services.mozilla.com/api/index/v1/task/mobile.v3.firefox-android.apks.fenix-nightly.latest.x86_64/artifacts/public/build/fenix/x86_64/target.apk" -o /tmp/fenix.apk
