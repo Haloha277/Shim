@@ -20,11 +20,12 @@ describe("Firefox userscript registration", () => {
     const item = makeScript("// ==UserScript==\n// @name Storage\n// @match https://example.com/*\n// @grant GM_getValue\n// @grant GM_setValue\n// ==/UserScript==\nconsole.log(GM_getValue('key'));");
     const registration = await createRegistration(item, {});
     expect(registration.worldId).toBe(worldIdFor(item.id));
-    expect(registration.js).toHaveLength(2);
+    expect(registration.js).toHaveLength(1);
     expect(registration.js[0]?.code).toContain("GM_getValue");
     expect(registration.js[0]?.code).toContain("GM_setValue");
+    expect(registration.js[0]?.code.indexOf("if (!(m.match")).toBeLessThan(registration.js[0]?.code.indexOf("const __shimValues"));
     expect(() => new Function(registration.js[0]?.code ?? "")).not.toThrow();
-    expect(() => new Function(registration.js[1]?.code ?? "")).not.toThrow();
+
   });
   it("exposes the network request API only when explicitly granted", async () => {
     const item = makeScript("// ==UserScript==\n// @name Network\n// @match https://example.com/*\n// @grant GM_xmlhttpRequest\n// @connect api.example.org\n// ==/UserScript==\nGM_xmlhttpRequest({ url: 'https://api.example.org' });");

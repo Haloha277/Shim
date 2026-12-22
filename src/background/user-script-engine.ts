@@ -47,7 +47,7 @@ function apiBootstrap(script: UserScript, values: Record<string, unknown>): stri
       author: script.metadata.author || "", matches: script.metadata.match,
       includes: script.metadata.include, excludes: script.metadata.exclude, grants: script.metadata.grants
     },
-    scriptHandler: "Shim", version: "0.2.0"
+    scriptHandler: "Shim", version: "0.7.0"
   };
   const lines = [
     "(() => {",
@@ -96,7 +96,7 @@ function apiBootstrap(script: UserScript, values: Record<string, unknown>): stri
   return lines.join("\n");
 }
 
-function matchGuard(metadata: UserScriptMetadata, source: string): string {
+function matchGuard(metadata: UserScriptMetadata, source: string, bootstrap = ""): string {
   const lines = [
     "(() => {",
     "const m = " + safeJson(metadata) + ";",
@@ -105,6 +105,7 @@ function matchGuard(metadata: UserScriptMetadata, source: string): string {
     "const web = (p) => { if (p === '<all_urls>') return ['http:','https:','file:','ftp:'].includes(u.protocol); const x = p.match(/^(\\*|https?|file|ftp):\\/\\/([^/]*)(\\/.*)$/i); if (!x) return false; const scheme = x[1] === '*' ? ['http:','https:'].includes(u.protocol) : x[1].toLowerCase() + ':' === u.protocol; const host = x[2] === '*' || x[2] === u.hostname || (x[2].startsWith('*.') && (u.hostname === x[2].slice(2) || u.hostname.endsWith('.' + x[2].slice(2)))); return scheme && host && glob(x[3]).test(u.pathname + u.search + u.hash); };",
     "const inc = (p) => { if (p.startsWith('/') && p.endsWith('/') && p.length > 2) { try { return new RegExp(p.slice(1,-1)).test(u.href); } catch { return false; } } return glob(p).test(u.href); };",
     "if (!(m.match.some(web) || m.include.some(inc)) || m.excludeMatch.some(web) || m.exclude.some(inc)) return;",
+    bootstrap,
     source,
     "})();"
   ];
@@ -119,9 +120,8 @@ function candidateGlobs(metadata: UserScriptMetadata): string[] {
 
 export async function createRegistration(script: UserScript, initialValues?: Record<string, unknown>): Promise<RegisteredUserScript> {
   const grants = script.metadata.grants.filter((grant) => grant !== "none");
-  const js: Array<{ code: string }> = [];
-  if (grants.length) js.push({ code: apiBootstrap(script, initialValues ?? await getScriptValues(script.id)) });
-  js.push({ code: matchGuard(script.metadata, script.source) });
+  const bootstrap = grants.length ? apiBootstrap(script, initialValues ?? await getScriptValues(script.id)) : "";
+  const js = [{ code: matchGuard(script.metadata, script.source, bootstrap) }];
   return {
     id: script.id, js, matches: ["<all_urls>"], includeGlobs: candidateGlobs(script.metadata),
     excludeMatches: script.metadata.excludeMatch.filter((pattern) => !pattern.startsWith("/") || !pattern.endsWith("/")),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isConnectAllowed } from "../src/shared/permissions";
+import { hostPatternsForMetadata, isConnectAllowed } from "../src/shared/permissions";
 import { parseMetadata } from "../src/shared/metadata";
 
 describe("@connect policy", () => {
@@ -8,6 +8,10 @@ describe("@connect policy", () => {
     expect(isConnectAllowed(metadata, "https://example.org/api")).toBe(true);
     expect(isConnectAllowed(metadata, "https://developer.mozilla.org/")).toBe(true);
     expect(isConnectAllowed(metadata, "https://mozilla.org/")).toBe(true);
+  });
+  it("requests explicit host patterns for @connect domains", () => {
+    expect(hostPatternsForMetadata(metadata)).toContain("*://example.org/*");
+    expect(hostPatternsForMetadata(metadata)).toContain("*://*.mozilla.org/*");
   });
   it("denies undeclared hosts and unsafe schemes", () => {
     expect(isConnectAllowed(metadata, "https://evil.example/")).toBe(false);

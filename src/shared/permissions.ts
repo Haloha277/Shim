@@ -41,7 +41,7 @@ export function hostPatternsForMetadata(metadata: UserScriptMetadata): string[] 
   for (const entry of metadata.connects) {
     const host = entry.trim().toLowerCase();
     if (!host || host === "self") continue;
-    patterns.push(host.startsWith("*.") ? `*://${host}/*` : `*://${host}/*`);
+    patterns.push(`*://${host}/*`);
   }
   return [...new Set(patterns)];
 }

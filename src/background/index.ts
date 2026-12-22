@@ -30,12 +30,12 @@ async function syncScripts(): Promise<void> {
   if (!api || !(await hasPermission())) return;
   const scripts = (await listScripts()).filter((script) => script.enabled);
   const permittedScripts: UserScript[] = [];
-  for (const script of permittedScripts) {
+  for (const script of scripts) {
     const origins = hostPatternsForMetadata(script.metadata);
     if (await permissions.contains({ origins })) permittedScripts.push(script);
   }
   const registrations = await Promise.all(permittedScripts.map((script) => createRegistration(script)));
-  for (const script of scripts) {
+  for (const script of permittedScripts) {
     if (script.metadata.grants.some((grant) => grant.startsWith("GM_") || grant.startsWith("GM."))) {
       await api.configureWorld({ worldId: worldIdFor(script.id), messaging: true });
     }
