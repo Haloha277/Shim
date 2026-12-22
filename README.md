@@ -30,8 +30,12 @@ The GitHub Actions artifact `shim-firefox-build` contains both `Shim-0.9.1.zip` 
 
 ## Brand assets
 
-- `assets/shim_icon_64.png` is the 64×64 PNG application icon.
-- Vite copies the icon into the built extension at `dist/assets/shim_icon_64.png` and declares it in the Firefox manifest and toolbar action.
+Shim uses a minimal geometric fox-head emblem as its application mark. The mark is a flat, two-color design (white foreground on dark slate) without lettering. Dedicated PNG assets are provided for 16×16, 32×32, and 64×64 pixel contexts:
+- `assets/shim_icon_16.png`
+- `assets/shim_icon_32.png`
+- `assets/shim_icon_64.png`
+
+The Firefox manifest declares all three sizes for both the extension icon and toolbar action. The popup and dashboard use the 64×64 source asset, which is rendered at UI size. Vite copies all three PNGs into the built extension.
 
 ## AMO submission notes
 
