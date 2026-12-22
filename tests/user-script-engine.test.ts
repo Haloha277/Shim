@@ -78,6 +78,21 @@ describe("Firefox userscript registration", () => {
     expect(registration.js[0]?.code).toContain("abortRequest");
     expect(() => new Function(registration.js[0]?.code ?? "")).not.toThrow();
   });
+  it("decodes binary GM_xmlhttpRequest responses in the userscript world", async () => {
+    const item = makeScript("// ==UserScript==\\n// @name Binary network\\n// @match https://example.com/*\\n// @grant GM_xmlhttpRequest\\n// @connect api.example.org\\n// ==/UserScript==\\nGM_xmlhttpRequest({ url: 'https://api.example.org/file', responseType: 'arraybuffer' });");
+    const registration = await createRegistration(item, {});
+    const code = registration.js[0]?.code ?? "";
+    expect(code).toContain("__shimDecodeBinary");
+    expect(code).toContain("new Uint8Array(raw.length)");
+    expect(code).toContain("new Blob([bytes]");
+    expect(() => new Function(code)).not.toThrow();
+  });
+  it("does not expose network request APIs without a grant", async () => {
+    const item = makeScript("// ==UserScript==\\n// @name No network\\n// @match https://example.com/*\\n// @grant none\\n// ==/UserScript==\\nconsole.log('safe');");
+    const registration = await createRegistration(item, {});
+    expect(registration.js[0]?.code).not.toContain("GM_xmlhttpRequest");
+    expect(registration.js[0]?.code).not.toContain("__shimDecodeBinary");
+  });
   it("loads @require before the script and exposes @resource APIs only with grants", async () => {
     vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
       const address = String(input);
