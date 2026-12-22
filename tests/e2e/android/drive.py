@@ -16,24 +16,37 @@ def dump_ui():
     except (OSError, ET.ParseError):
         return None
 
+def bounds_of(node):
+    try:
+        left_top, right_bottom = node.attrib.get("bounds", "").split("][")
+        left, top = map(int, left_top.strip("[").split(","))
+        right, bottom = map(int, right_bottom.strip("]").split(","))
+        return left, top, right, bottom
+    except ValueError:
+        return None
+
 def tap_matching(root, predicate):
     if root is None:
         return False
-    for node in root.iter("node"):
+
+    def visit(node, ancestor_bounds=None, clickable_bounds=None):
+        own_bounds = bounds_of(node)
+        current_bounds = own_bounds or ancestor_bounds
+        current_clickable = own_bounds if node.attrib.get("clickable") == "true" else clickable_bounds
         text = node.attrib.get("text", "")
         description = node.attrib.get("content-desc", "")
-        if not predicate(text, description):
-            continue
-        bounds = node.attrib.get("bounds", "")
-        try:
-            left_top, right_bottom = bounds.split("][")
-            left, top = map(int, left_top.strip("[").split(","))
-            right, bottom = map(int, right_bottom.strip("]").split(","))
-        except ValueError:
-            continue
-        adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
-        return True
-    return False
+        if predicate(text, description):
+            target = current_clickable or current_bounds
+            if target:
+                left, top, right, bottom = target
+                adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+                return True
+        for child in node:
+            if visit(child, current_bounds, current_clickable):
+                return True
+        return False
+
+    return visit(root)
 
 deadline = time.time() + 120
 button_tapped = False
@@ -44,11 +57,22 @@ while time.time() < deadline:
     last_dump = root
     if not button_tapped:
         button_tapped = tap_matching(root, lambda text, desc: "Grant permissions and run Android lifecycle test" in text or "Grant permissions and run Android lifecycle test" in desc)
-        if not button_tapped:
+        if button_tapped:
+            print("Tapped Android lifecycle harness start button.")
+        else:
             tap_matching(root, lambda text, desc: any(word in (text + " " + desc).lower() for word in ["ok", "okay", "start browsing", "skip", "continue", "not now", "no thanks", "start using firefox"]))
-    elif allow_taps < 3:
-        if tap_matching(root, lambda text, desc: text.strip().lower() in {"allow", "allow access", "grant"} or desc.strip().lower() in {"allow", "allow access", "grant"}):
+    elif allow_taps < 5:
+        tapped = tap_matching(root, lambda text, desc: (text + " " + desc).strip().lower() in {"allow", "allow access", "grant", "allow all"})
+        if tapped:
             allow_taps += 1
+            print("Accepted Firefox permission prompt (" + str(allow_taps) + ").")
+        elif root is not None:
+            visible_allow = [
+                node for node in root.iter("node")
+                if (node.attrib.get("text", "") + " " + node.attrib.get("content-desc", "")).strip().lower() == "allow"
+            ]
+            if visible_allow:
+                print("Firefox Allow control detected but has no usable bounds: " + repr([node.attrib for node in visible_allow]))
     if root is not None:
         all_text = " ".join(node.attrib.get("text", "") for node in root.iter("node"))
         if "SHIM ANDROID E2E RESULTS" in all_text:
@@ -69,5 +93,9 @@ while time.time() < deadline:
 
 if last_dump is not None:
     print("Last Android accessibility tree:")
-    print(" ".join(node.attrib.get("text", "") for node in last_dump.iter("node")))
+    for node in last_dump.iter("node"):
+        text = node.attrib.get("text", "")
+        description = node.attrib.get("content-desc", "")
+        if text or description:
+            print(repr({"text": text, "description": description, "bounds": node.attrib.get("bounds"), "clickable": node.attrib.get("clickable")}))
 raise SystemExit("Firefox Android lifecycle E2E timed out or failed")
