@@ -11,7 +11,7 @@ const output = document.querySelector<HTMLPreElement>("#output");
 const render = async (): Promise<void> => {
   const stored = await browser.storage.local.get("androidE2eResults") as { androidE2eResults?: AndroidE2EResult[] };
   const rows = stored.androidE2eResults ?? [];
-  const menuStatusStored = await browser.storage.local.get("androidMenuE2EStatus") as { androidMenuE2EStatus?: { registered?: boolean; callback?: boolean; unregistered?: boolean } };
+  const menuStatusStored = await browser.storage.local.get("androidMenuE2EStatus") as { androidMenuE2EStatus?: { registered?: boolean; callback?: boolean; unregistered?: boolean; addElement?: boolean; clipboard?: boolean } };
   const menuStatus = menuStatusStored.androidMenuE2EStatus ?? {};
   const has = (script: string, predicate: (item: AndroidE2EResult) => boolean): boolean =>
     rows.some((item) => item.script === script && predicate(item));
