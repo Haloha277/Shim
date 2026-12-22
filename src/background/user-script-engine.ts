@@ -151,7 +151,7 @@ function parseDependencyAddress(raw: string): { url: URL; algorithm?: AlgorithmI
   if (!fragment) return { url };
   const match = fragment.match(/^sha(256|384|512)=([A-Fa-f0-9]+|[A-Za-z0-9+/]+={0,2})$/);
   if (!match) throw new Error("Unsupported dependency integrity fragment.");
-  return { url, algorithm: "SHA-" + match[1], expected: match[2] };
+  return { url, algorithm: "SHA-" + match[1]!, expected: match[2]! };
 }
 async function readDependency(raw: string): Promise<{ bytes: Uint8Array; contentType: string }> {
   const parsed = parseDependencyAddress(raw);
