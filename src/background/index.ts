@@ -275,9 +275,6 @@ async function performXmlHttpRequest(
   let currentUrl = new URL(details.url);
   const requestKey = worldId + ":" + requestId;
   if (cancelledRequests.delete(requestKey)) throw new Error("The request was aborted.");
-  const controller = new AbortController();
-  activeRequests.set(requestKey, controller);
-  emitNetworkEvent(worldId, requestId, { type: "request-state", readyState: 1 });
   let method = String(details.method || "GET").toUpperCase();
   if (!["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"].includes(method)) {
     activeRequests.delete(requestKey);
@@ -293,7 +290,8 @@ async function performXmlHttpRequest(
     activeRequests.delete(requestKey);
     throw new Error("Invalid redirect mode. Use follow, error, or manual.");
   }
-  const body = deserializeRequestBody(details.data);
+  let body = deserializeRequestBody(details.data);
+  if (method === "GET" || method === "HEAD") body = undefined;
   const headers = new Headers();
   if (details.headers && typeof details.headers === "object") {
     const entries = Array.isArray(details.headers)
@@ -334,6 +332,9 @@ async function performXmlHttpRequest(
     }
     headers.set("authorization", "Basic " + btoa(binary));
   }
+  const controller = new AbortController();
+  activeRequests.set(requestKey, controller);
+  emitNetworkEvent(worldId, requestId, { type: "request-state", readyState: 1 });
   const timeout = typeof details.timeout === "number" && Number.isFinite(details.timeout)
     ? Math.max(0, Math.min(details.timeout, 120000)) : 0;
   const timeoutId = timeout ? setTimeout(() => controller.abort("timeout"), timeout) : undefined;
