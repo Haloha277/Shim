@@ -88,7 +88,7 @@ export function attachSpaLifecycleListeners(
         const registeredCode = registration.js[0]?.code;
         if (!registeredCode) return;
         const expectedUrl = JSON.stringify(details.url);
-        const code = "if (location.href !== " + expectedUrl + ") return;\n" + registeredCode;
+        const code = "if (location.href === " + expectedUrl + ") {\n" + registeredCode + "\n}";
         const target = details.documentId
           ? { tabId: details.tabId, documentIds: [details.documentId] }
           : { tabId: details.tabId, frameIds: [frameId] };
