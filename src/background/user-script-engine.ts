@@ -236,8 +236,16 @@ export async function createRegistration(script: UserScript, initialValues?: Rec
     ? apiBootstrap(script, initialValues ?? await getScriptValues(script.id), dependencies.resources)
     : "";
   const js = [{ code: matchGuard(script.metadata, script.source, bootstrap, dependencies.requires) }];
+  const hasMatchRules = script.metadata.match.length > 0;
+  const matches = hasMatchRules ? script.metadata.match : ["<all_urls>"];
+  // Firefox combines matches and includeGlobs as an intersection. When both
+  // @match and @include exist, leave the browser-side glob unrestricted and
+  // let the in-world guard apply the userscript-spec OR semantics.
+  const includeGlobs = hasMatchRules
+    ? (script.metadata.include.length ? ["*"] : undefined)
+    : candidateGlobs(script.metadata);
   return {
-    id: script.id, js, matches: ["<all_urls>"], includeGlobs: candidateGlobs(script.metadata),
+    id: script.id, js, matches, ...(includeGlobs ? { includeGlobs } : {}),
     excludeMatches: script.metadata.excludeMatch.filter((pattern) => !pattern.startsWith("/") || !pattern.endsWith("/")),
     excludeGlobs: script.metadata.exclude.filter((pattern) => !pattern.startsWith("/") || !pattern.endsWith("/")),
     runAt: script.metadata.runAt === "document-start" ? "document_start" :
