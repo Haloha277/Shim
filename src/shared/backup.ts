@@ -93,7 +93,7 @@ function validatePayload(input: unknown): BackupPayload {
   }
   const valuesInput = payload.values && typeof payload.values === "object" && !Array.isArray(payload.values)
     ? payload.values : {};
-  const values: Record<string, Record<string, unknown>> = {};
+  const values = Object.create(null) as Record<string, Record<string, unknown>>;
   for (const [id, entry] of Object.entries(valuesInput)) {
     if (!seen.has(id) || !entry || typeof entry !== "object" || Array.isArray(entry)) continue;
     values[id] = entry as Record<string, unknown>;
