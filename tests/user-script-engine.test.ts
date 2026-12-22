@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { parseMetadata } from "../src/shared/metadata";
 import { createRegistration, worldIdFor, wrapDocumentBody } from "../src/background/user-script-engine";
 import type { UserScript } from "../src/shared/types";
+import { attachSpaLifecycleListeners } from "../src/background/lifecycle";
 
 function makeScript(source: string): UserScript {
   return { id: "test-script-1", source, metadata: parseMetadata(source), enabled: true, createdAt: 1, updatedAt: 1 };
@@ -210,5 +211,96 @@ describe("document-body lifecycle scheduler", () => {
     expect(registration.runAt).toBe("document_start");
     expect(registration.allFrames).toBe(false);
     expect(registration.js[0]?.code).toContain("observer?.disconnect()");
+  });
+});
+
+describe("SPA lifecycle navigation", () => {
+  const makeHarness = () => {
+    const listeners = <T,>() => {
+      const callbacks = new Set<(details: T) => void>();
+      return {
+        addListener: (callback: (details: T) => void) => callbacks.add(callback),
+        removeListener: (callback: (details: T) => void) => callbacks.delete(callback),
+        emit: (details: T) => { for (const callback of callbacks) callback(details); },
+        size: () => callbacks.size
+      };
+    };
+    const navigation = {
+      onHistoryStateUpdated: listeners<any>(),
+      onReferenceFragmentUpdated: listeners<any>(),
+      onCommitted: listeners<any>()
+    };
+    const removed = listeners<number>();
+    const calls: unknown[] = [];
+    const api = {
+      execute: vi.fn(async (details: unknown) => { calls.push(details); return [{ frameId: 0 }]; })
+    };
+    const script = makeScript("// ==UserScript==\n// @name SPA\n// @match https://example.com/*\n// @grant none\n// ==/UserScript==\nwindow.__shimSpaRuns = (window.__shimSpaRuns || 0) + 1;");
+    const registration = { id: script.id, js: [{ code: "window.__shimSpaRuns = (window.__shimSpaRuns || 0) + 1;" }], matches: ["https://example.com/*"], runAt: "document_start" as const, allFrames: true, world: "USER_SCRIPT" as const, worldId: worldIdFor(script.id) };
+    const dispose = attachSpaLifecycleListeners(
+      navigation as never, { onRemoved: removed } as never,
+      () => api as never, () => [{ script, registration }]
+    );
+    return { navigation, removed, api, calls, script, dispose };
+  };
+
+  it("injects a matching same-document history navigation into the exact document", async () => {
+    const h = makeHarness();
+    h.navigation.onHistoryStateUpdated.emit({ tabId: 7, frameId: 0, documentId: "doc-a", url: "https://example.com/route" });
+    await vi.waitFor(() => expect(h.api.execute).toHaveBeenCalledTimes(1));
+    expect(h.api.execute.mock.calls[0]?.[0]).toMatchObject({
+      target: { tabId: 7, documentIds: ["doc-a"] },
+      world: "USER_SCRIPT", injectImmediately: true
+    });
+    h.dispose();
+  });
+
+  it("deduplicates duplicate route events and permits a later distinct route", async () => {
+    const h = makeHarness();
+    const event = { tabId: 7, frameId: 0, documentId: "doc-a", url: "https://example.com/a" };
+    h.navigation.onHistoryStateUpdated.emit(event);
+    h.navigation.onHistoryStateUpdated.emit(event);
+    await vi.waitFor(() => expect(h.api.execute).toHaveBeenCalledTimes(1));
+    h.navigation.onHistoryStateUpdated.emit({ ...event, url: "https://example.com/b" });
+    await vi.waitFor(() => expect(h.api.execute).toHaveBeenCalledTimes(2));
+    h.dispose();
+  });
+
+  it("targets a subframe and excludes it for @noframes", async () => {
+    const h = makeHarness();
+    const iframeScript = makeScript("// ==UserScript==\n// @name Top only\n// @match https://example.com/*\n// @noframes\n// @grant none\n// ==/UserScript==\nvoid 0;");
+    const registration = { id: iframeScript.id, js: [{ code: "void 0;" }], matches: ["https://example.com/*"], runAt: "document_idle" as const, allFrames: false, world: "USER_SCRIPT" as const, worldId: worldIdFor(iframeScript.id) };
+    const dispose = attachSpaLifecycleListeners(
+      h.navigation as never, { onRemoved: h.removed } as never,
+      () => h.api as never, () => [{ script: iframeScript, registration }]
+    );
+    h.navigation.onHistoryStateUpdated.emit({ tabId: 7, frameId: 2, documentId: "frame-doc", url: "https://example.com/inside" });
+    await Promise.resolve();
+    expect(h.api.execute).not.toHaveBeenCalled();
+    h.navigation.onHistoryStateUpdated.emit({ tabId: 7, frameId: 0, documentId: "top-doc", url: "https://example.com/top" });
+    await vi.waitFor(() => expect(h.api.execute).toHaveBeenCalledTimes(1));
+    dispose();
+    h.dispose();
+  });
+
+  it("clears route de-duplication on document commits and tab removal", async () => {
+    const h = makeHarness();
+    const event = { tabId: 9, frameId: 0, documentId: "doc", url: "https://example.com/a" };
+    h.navigation.onHistoryStateUpdated.emit(event);
+    await vi.waitFor(() => expect(h.api.execute).toHaveBeenCalledTimes(1));
+    h.navigation.onCommitted.emit(event);
+    h.navigation.onHistoryStateUpdated.emit(event);
+    await vi.waitFor(() => expect(h.api.execute).toHaveBeenCalledTimes(2));
+    h.removed.emit(9);
+    h.dispose();
+  });
+
+  it("ignores inactive documents and non-web URLs", async () => {
+    const h = makeHarness();
+    h.navigation.onHistoryStateUpdated.emit({ tabId: 1, frameId: 0, url: "https://example.com/a", documentLifecycle: "prerender" });
+    h.navigation.onHistoryStateUpdated.emit({ tabId: 1, frameId: 0, url: "about:blank" });
+    await Promise.resolve();
+    expect(h.api.execute).not.toHaveBeenCalled();
+    h.dispose();
   });
 });

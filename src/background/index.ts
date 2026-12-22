@@ -4,6 +4,7 @@ import { scriptMatches } from "../shared/matcher";
 import { isConnectAllowed } from "../shared/permissions";
 import { hostPatternsForMetadata } from "../shared/permissions";
 import { createRegistration, isGrantAllowed, worldIdFor } from "./user-script-engine";
+import { attachSpaLifecycleListeners } from "./lifecycle";
 import type { UserScriptsAPI, UserScriptMessageSender, UserScriptPort } from "./user-script-engine";
 import type { UserScript } from "../shared/types";
 
@@ -73,65 +74,14 @@ async function syncScripts(): Promise<void> {
   for (const [id, item] of nextLifecycleRegistrations) lifecycleRegistrations.set(id, item);
 }
 
-type NavigationDetails = {
-  tabId: number;
-  frameId: number;
-  url: string;
-  documentId?: string;
-  documentLifecycle?: string;
-};
-type WebNavigationEvents = {
-  onHistoryStateUpdated: { addListener(listener: (details: NavigationDetails) => void): void };
-  onReferenceFragmentUpdated: { addListener(listener: (details: NavigationDetails) => void): void };
-};
-const webNavigation = browser.webNavigation as unknown as WebNavigationEvents;
-const lifecycleInFlight = new Set<string>();
-
-async function handleSpaNavigation(details: NavigationDetails): Promise<void> {
-  if (details.tabId < 0 || !details.url ||
-      (details.documentLifecycle && details.documentLifecycle !== "active")) return;
-  const api = getUserScriptsApi();
-  if (!api?.execute) return;
-  let parsed: URL;
-  try { parsed = new URL(details.url); } catch { return; }
-  if (!["http:", "https:", "file:", "ftp:"].includes(parsed.protocol)) return;
-  const frameId = details.frameId;
-  const candidates = [...lifecycleRegistrations.values()].filter(({ script }) =>
-    script.enabled && (!script.metadata.noframes || frameId === 0) &&
-    scriptMatches(script.metadata, details.url)
-  );
-  await Promise.all(candidates.map(async ({ script, registration }) => {
-    const key = [details.documentId || String(details.tabId) + ":" + frameId, script.id, details.url].join("|");
-    if (lifecycleInFlight.has(key)) return;
-    lifecycleInFlight.add(key);
-    try {
-      const registeredCode = registration.js[0]?.code;
-      if (!registeredCode) return;
-      const expectedUrl = JSON.stringify(details.url);
-      const code = "if (location.href !== " + expectedUrl + ") return;\n" + registeredCode;
-      const target = details.documentId
-        ? { tabId: details.tabId, documentIds: [details.documentId] }
-        : { tabId: details.tabId, frameIds: [frameId] };
-      const results = await api.execute({
-        target, js: [{ code }], world: "USER_SCRIPT",
-        worldId: worldIdFor(script.id), injectImmediately: true
-      });
-      for (const result of results) {
-        if (result.error) console.warn("[Shim] SPA userscript injection failed:", script.metadata.name, result.error);
-      }
-    } catch (error) {
-      console.warn("[Shim] SPA lifecycle injection failed:", script.metadata.name, error);
-    } finally {
-      lifecycleInFlight.delete(key);
-    }
-  }));
-}
-webNavigation.onHistoryStateUpdated.addListener((details) => {
-  void handleSpaNavigation(details);
-});
-webNavigation.onReferenceFragmentUpdated.addListener((details) => {
-  void handleSpaNavigation(details);
-});
+const webNavigation = browser.webNavigation as unknown as Parameters<typeof attachSpaLifecycleListeners>[0];
+const lifecycleTabs = browser.tabs as unknown as Parameters<typeof attachSpaLifecycleListeners>[1];
+attachSpaLifecycleListeners(
+  webNavigation,
+  lifecycleTabs,
+  getUserScriptsApi,
+  () => lifecycleRegistrations.values()
+);
 
 function scheduleSync(): void {
   syncQueue = syncQueue.then(syncScripts).catch((error: unknown) => {
