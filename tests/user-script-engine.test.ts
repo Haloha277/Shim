@@ -227,8 +227,8 @@ describe("SPA lifecycle navigation", () => {
     };
     const navigation = {
       onHistoryStateUpdated: listeners<NavigationDetails>(),
-      onReferenceFragmentUpdated: listeners<any>(),
-      onCommitted: listeners<any>()
+      onReferenceFragmentUpdated: listeners<NavigationDetails>(),
+      onCommitted: listeners<NavigationDetails>()
     };
     const removed = listeners<number>();
     const calls: unknown[] = [];
