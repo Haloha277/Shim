@@ -97,7 +97,10 @@ while time.time() < deadline:
                 "PASS: @noframes excludes iframe",
                 "PASS: SPA pushState",
                 "PASS: SPA replaceState",
-                "PASS: SPA hashchange"
+                "PASS: SPA hashchange",
+                "PASS: GM_registerMenuCommand registers",
+                "PASS: menu command callback executes in USER_SCRIPT world",
+                "PASS: GM_unregisterMenuCommand removes command"
             ]):
                 print("Firefox Android lifecycle E2E: all checks passed")
                 raise SystemExit(0)

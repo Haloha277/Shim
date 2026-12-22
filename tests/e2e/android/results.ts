@@ -11,6 +11,8 @@ const output = document.querySelector<HTMLPreElement>("#output");
 const render = async (): Promise<void> => {
   const stored = await browser.storage.local.get("androidE2eResults") as { androidE2eResults?: AndroidE2EResult[] };
   const rows = stored.androidE2eResults ?? [];
+  const menuStatusStored = await browser.storage.local.get("androidMenuE2EStatus") as { androidMenuE2EStatus?: { registered?: boolean; callback?: boolean; unregistered?: boolean } };
+  const menuStatus = menuStatusStored.androidMenuE2EStatus ?? {};
   const has = (script: string, predicate: (item: AndroidE2EResult) => boolean): boolean =>
     rows.some((item) => item.script === script && predicate(item));
   const checks = [
@@ -20,7 +22,10 @@ const render = async (): Promise<void> => {
     ["@noframes excludes iframe", has("no-frames", (item) => item.frameId === 0) && !has("no-frames", (item) => item.frameId > 0)],
     ["SPA pushState", has("all-frames", (item) => item.frameId === 0 && item.href.includes("push=1"))],
     ["SPA replaceState", has("all-frames", (item) => item.frameId === 0 && item.href.includes("replace=1"))],
-    ["SPA hashchange", has("all-frames", (item) => item.frameId === 0 && item.href.includes("#shim-hash"))]
+    ["SPA hashchange", has("all-frames", (item) => item.frameId === 0 && item.href.includes("#shim-hash"))],
+    ["GM_registerMenuCommand registers", menuStatus.registered === true],
+    ["menu command callback executes in USER_SCRIPT world", menuStatus.callback === true],
+    ["GM_unregisterMenuCommand removes command", menuStatus.unregistered === true]
   ] as const;
   if (output) {
     const storedWithDiagnostics = await browser.storage.local.get("androidE2eDiagnostics") as { androidE2eDiagnostics?: string[] };
