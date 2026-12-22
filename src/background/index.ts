@@ -580,7 +580,7 @@ browser.runtime.onMessage.addListener(async (message) => {
     const scripts = (await listScripts()).filter((script) => scriptMatches(script.metadata, request.href as string));
     return {
       scripts: scripts.map((script) => ({ id: script.id, name: script.metadata.name, description: script.metadata.description || "", enabled: script.enabled, origins: hostPatternsForMetadata(script.metadata) })),
-      menuCommands: [...menuCommands.values()].filter((item) => item.tabId === request.tabId).map(({ scriptId, commandId, caption, title, accessKey }) => ({ scriptId, commandId, caption, title, accessKey }))
+      menuCommands: [...menuCommands.values()].filter((item) => item.tabId === request.tabId && scripts.some((script) => script.id === item.scriptId && script.enabled)).map(({ scriptId, commandId, caption, title, accessKey }) => ({ scriptId, commandId, caption, title, accessKey }))
     };
   }
   if (request.type === "SHIM_SET_SITE_SCRIPT_ENABLED" && typeof request.scriptId === "string" && typeof request.href === "string" && typeof request.enabled === "boolean") {

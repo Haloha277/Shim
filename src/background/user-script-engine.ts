@@ -86,9 +86,9 @@ function apiBootstrap(script: UserScript, values: Record<string, unknown>, resou
     "const id = options.id !== undefined ? options.id : __shimMenuSequence++;",
     "if (typeof id !== 'string' && typeof id !== 'number') throw new TypeError('Invalid menu command ID.');",
     "const command = { callback, name: String(name).slice(0, 256) }; globalThis.__shimMenuCommands.set(String(id), command);",
-    "void __shimSend('registerMenuCommand', [id, command.name, { accessKey: options.accessKey, title: options.title }]).catch(() => {}); return id;",
+    "const pending = __shimSend('registerMenuCommand', [id, command.name, { accessKey: options.accessKey, title: options.title }]); pending.catch(() => {}); return { id, pending };",
     "};",
-    "const __shimUnregisterMenuCommand = (id) => { const key = String(id); const removed = globalThis.__shimMenuCommands.delete(key); if (removed) void __shimSend('unregisterMenuCommand', [id]).catch(() => {}); };",
+    "const __shimUnregisterMenuCommand = (id) => { const key = String(id); const removed = globalThis.__shimMenuCommands.delete(key); return removed ? __shimSend('unregisterMenuCommand', [id]) : Promise.resolve(false); };",
     "const __shimValueListeners = new Map(); let __shimListenerSequence = 1; let __shimContextId = \"\"; let __shimNotifyValueChange = () => {};"
   ];
   if (hasGrant(script.metadata, "GM_info")) lines.push("Object.defineProperty(globalThis, 'GM_info', { value: __shimInfo });");
@@ -152,12 +152,12 @@ function apiBootstrap(script: UserScript, values: Record<string, unknown>, resou
     lines.push("__shimGM.notification = globalThis.GM_notification;");
   }
   if (hasGrant(script.metadata, LEGACY.registerMenuCommand!, MODERN.registerMenuCommand)) {
-    lines.push("globalThis.GM_registerMenuCommand = __shimRegisterMenuCommand;");
-    lines.push("__shimGM.registerMenuCommand = (name, callback, options) => Promise.resolve(__shimRegisterMenuCommand(name, callback, options));");
+    lines.push("globalThis.GM_registerMenuCommand = (name, callback, options) => __shimRegisterMenuCommand(name, callback, options).id;");
+    lines.push("__shimGM.registerMenuCommand = (name, callback, options) => { const result = __shimRegisterMenuCommand(name, callback, options); return result.pending.then(() => result.id); };"
   }
   if (hasGrant(script.metadata, LEGACY.unregisterMenuCommand!, MODERN.unregisterMenuCommand)) {
-    lines.push("globalThis.GM_unregisterMenuCommand = __shimUnregisterMenuCommand;");
-    lines.push("__shimGM.unregisterMenuCommand = (id) => { __shimUnregisterMenuCommand(id); return Promise.resolve(); };");
+    lines.push("globalThis.GM_unregisterMenuCommand = (id) => { void __shimUnregisterMenuCommand(id).catch(() => {}); };");
+    lines.push("__shimGM.unregisterMenuCommand = (id) => __shimUnregisterMenuCommand(id).then(() => undefined);"
   }
   if (hasGrant(script.metadata, LEGACY.xmlHttpRequest!, MODERN.xmlHttpRequest)) {
     lines.push("const __shimDecodeBinary = (value) => { const raw = atob(value.data); const bytes = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i); return value.__shimBinary === 'blob' ? new Blob([bytes], { type: value.type || 'application/octet-stream' }) : bytes.buffer; };");

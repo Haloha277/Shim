@@ -56,7 +56,7 @@ async function toggleScript(script: SiteScript, button: HTMLButtonElement): Prom
       if (!(await permissions.request({ permissions: ["userScripts"], origins: script.origins }))) throw new Error("Execution or site permission was not granted.");
     }
     await browser.runtime.sendMessage({ type: "SHIM_SET_SITE_SCRIPT_ENABLED", scriptId: script.id, href: activeHref, tabId: activeTabId, enabled });
-    await loadSiteState(); showStatus(script.name + (enabled ? " enabled." : " disabled."));
+    await loadSiteState(); showStatus(script.name + (enabled ? " enabled. Reload this page to run it." : " disabled. Reload this page to clear its current page context."));
   } catch (error) { showStatus(error instanceof Error ? error.message : "Could not update this script.", true); button.disabled = false; }
 }
 $("#manage").addEventListener("click", () => { void browser.runtime.openOptionsPage(); });
