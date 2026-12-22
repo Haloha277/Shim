@@ -16,6 +16,18 @@ describe("Firefox userscript registration", () => {
     expect(registration.js[0]?.code).toContain("document.documentElement.dataset.shim");
     expect(() => new Function(registration.js[0]?.code ?? "")).not.toThrow();
   });
+  it("keeps @match and @include as OR conditions without broadening host matches", async () => {
+    const item = makeScript("// ==UserScript==\\n// @name Mixed rules\\n// @match https://example.com/*\\n// @include https://other.example/*\\n// @grant none\\n// ==/UserScript==\\nconsole.log('ok');");
+    const registration = await createRegistration(item, {});
+    expect(registration.matches).toEqual(["https://example.com/*"]);
+    expect(registration.includeGlobs).toEqual(["*"]);
+  });
+  it("uses include globs only when @include is the sole positive rule", async () => {
+    const item = makeScript("// ==UserScript==\\n// @name Include only\\n// @include https://example.com/*\\n// @grant none\\n// ==/UserScript==\\nconsole.log('ok');");
+    const registration = await createRegistration(item, {});
+    expect(registration.matches).toEqual(["<all_urls>"]);
+    expect(registration.includeGlobs).toEqual(["https://example.com/*"]);
+  });
   it("uses an isolated world per script and exposes only requested GM APIs", async () => {
     const item = makeScript("// ==UserScript==\n// @name Storage\n// @match https://example.com/*\n// @grant GM_getValue\n// @grant GM_setValue\n// ==/UserScript==\nconsole.log(GM_getValue('key'));");
     const registration = await createRegistration(item, {});
