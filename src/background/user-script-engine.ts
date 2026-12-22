@@ -153,11 +153,11 @@ function apiBootstrap(script: UserScript, values: Record<string, unknown>, resou
   }
   if (hasGrant(script.metadata, LEGACY.registerMenuCommand!, MODERN.registerMenuCommand)) {
     lines.push("globalThis.GM_registerMenuCommand = (name, callback, options) => __shimRegisterMenuCommand(name, callback, options).id;");
-    lines.push("__shimGM.registerMenuCommand = (name, callback, options) => { const result = __shimRegisterMenuCommand(name, callback, options); return result.pending.then(() => result.id); };"
+    lines.push("__shimGM.registerMenuCommand = (name, callback, options) => { const result = __shimRegisterMenuCommand(name, callback, options); return result.pending.then(() => result.id); };");
   }
   if (hasGrant(script.metadata, LEGACY.unregisterMenuCommand!, MODERN.unregisterMenuCommand)) {
     lines.push("globalThis.GM_unregisterMenuCommand = (id) => { void __shimUnregisterMenuCommand(id).catch(() => {}); };");
-    lines.push("__shimGM.unregisterMenuCommand = (id) => __shimUnregisterMenuCommand(id).then(() => undefined);"
+    lines.push("__shimGM.unregisterMenuCommand = (id) => __shimUnregisterMenuCommand(id).then(() => undefined);");
   }
   if (hasGrant(script.metadata, LEGACY.xmlHttpRequest!, MODERN.xmlHttpRequest)) {
     lines.push("const __shimDecodeBinary = (value) => { const raw = atob(value.data); const bytes = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i); return value.__shimBinary === 'blob' ? new Blob([bytes], { type: value.type || 'application/octet-stream' }) : bytes.buffer; };");
