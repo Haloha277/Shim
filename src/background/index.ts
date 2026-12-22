@@ -220,6 +220,51 @@ function emitNetworkEvent(worldId: string, requestId: string, event: Record<stri
   }
 }
 
+function decodeRequestBase64(encoded: string): Uint8Array {
+  const raw = atob(encoded);
+  const bytes = new Uint8Array(raw.length);
+  for (let index = 0; index < raw.length; index++) bytes[index] = raw.charCodeAt(index);
+  return bytes;
+}
+
+function deserializeRequestBody(data: unknown): BodyInit | undefined {
+  if (data === undefined || data === null) return undefined;
+  if (!data || typeof data !== "object" || !("__shimBodyType" in data)) {
+    if (typeof data === "string") return data;
+    throw new Error("Unsupported GM_xmlhttpRequest body serialization.");
+  }
+  const payload = data as Record<string, unknown>;
+  const kind = payload.__shimBodyType;
+  if (kind === "text" || kind === "json" || kind === "urlsearchparams") {
+    if (typeof payload.value !== "string") throw new Error("Invalid serialized request body.");
+    return payload.value;
+  }
+  if (kind === "binary" || kind === "blob") {
+    if (typeof payload.data !== "string") throw new Error("Invalid binary request body.");
+    const bytes = decodeRequestBase64(payload.data);
+    const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+    return kind === "blob" ? new Blob([buffer], { type: typeof payload.mimeType === "string" ? payload.mimeType : "" }) : buffer;
+  }
+  if (kind === "formdata") {
+    if (!Array.isArray(payload.entries) || payload.entries.length > 500) throw new Error("Invalid FormData request body.");
+    const form = new FormData();
+    for (const rawEntry of payload.entries) {
+      if (!rawEntry || typeof rawEntry !== "object") continue;
+      const entry = rawEntry as Record<string, unknown>;
+      if (typeof entry.name !== "string" || entry.name.length > 1024) continue;
+      if (entry.kind === "text" && typeof entry.value === "string") form.append(entry.name, entry.value);
+      else if (entry.kind === "file" && typeof entry.data === "string") {
+        const bytes = decodeRequestBase64(entry.data);
+        const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+        const blob = new Blob([buffer], { type: typeof entry.mimeType === "string" ? entry.mimeType : "application/octet-stream" });
+        form.append(entry.name, blob, typeof entry.filename === "string" ? entry.filename.slice(0, 255) : "blob");
+      }
+    }
+    return form;
+  }
+  throw new Error("Unsupported GM_xmlhttpRequest body type.");
+}
+
 async function performXmlHttpRequest(
   script: UserScript,
   worldId: string,
@@ -238,18 +283,24 @@ async function performXmlHttpRequest(
     activeRequests.delete(requestKey);
     throw new Error("This HTTP method is not supported.");
   }
-  let body: string | undefined;
-  if (details.data !== undefined && details.data !== null) {
-    if (typeof details.data !== "string") {
-      activeRequests.delete(requestKey);
-      throw new Error("Only string request bodies are supported in this version.");
-    }
-    body = details.data;
+  const responseType = typeof details.responseType === "string" ? details.responseType : "text";
+  if (!["text", "json", "arraybuffer", "blob"].includes(responseType)) {
+    activeRequests.delete(requestKey);
+    throw new Error("Unsupported responseType. Use text, json, arraybuffer, or blob.");
   }
-  if (method === "GET" || method === "HEAD") body = undefined;
+  const redirectMode = typeof details.redirect === "string" ? details.redirect : "follow";
+  if (!["follow", "error", "manual"].includes(redirectMode)) {
+    activeRequests.delete(requestKey);
+    throw new Error("Invalid redirect mode. Use follow, error, or manual.");
+  }
+  const body = deserializeRequestBody(details.data);
   const headers = new Headers();
   if (details.headers && typeof details.headers === "object") {
-    for (const [name, value] of Object.entries(details.headers as Record<string, unknown>)) {
+    const entries = Array.isArray(details.headers)
+      ? details.headers as Array<[string, unknown]>
+      : Object.entries(details.headers as Record<string, unknown>);
+    for (const [name, value] of entries) {
+      if (typeof name !== "string") continue;
       const lower = name.toLowerCase();
       if (["cookie", "host", "origin", "referer", "content-length"].includes(lower) ||
           lower.startsWith("sec-") || lower.startsWith("proxy-")) {
@@ -263,9 +314,31 @@ async function performXmlHttpRequest(
       headers.set(name, value);
     }
   }
+  const bodyDescriptor = details.data && typeof details.data === "object"
+    ? details.data as Record<string, unknown> : undefined;
+  if (bodyDescriptor?.__shimBodyType === "urlsearchparams" && !headers.has("content-type")) {
+    headers.set("content-type", "application/x-www-form-urlencoded;charset=UTF-8");
+  } else if (bodyDescriptor?.__shimBodyType === "json" && !headers.has("content-type")) {
+    headers.set("content-type", "application/json;charset=UTF-8");
+  } else if (bodyDescriptor?.__shimBodyType === "blob" && typeof bodyDescriptor.mimeType === "string" &&
+      bodyDescriptor.mimeType && !headers.has("content-type")) {
+    headers.set("content-type", bodyDescriptor.mimeType);
+  } else if (bodyDescriptor?.__shimBodyType === "formdata") {
+    headers.delete("content-type");
+  }
+  if ((typeof details.user === "string" || typeof details.password === "string") && !headers.has("authorization")) {
+    const credentials = new TextEncoder().encode(String(details.user || "") + ":" + String(details.password || ""));
+    let binary = "";
+    for (let offset = 0; offset < credentials.length; offset += 0x8000) {
+      binary += String.fromCharCode(...credentials.subarray(offset, offset + 0x8000));
+    }
+    headers.set("authorization", "Basic " + btoa(binary));
+  }
   const timeout = typeof details.timeout === "number" && Number.isFinite(details.timeout)
     ? Math.max(0, Math.min(details.timeout, 120000)) : 0;
   const timeoutId = timeout ? setTimeout(() => controller.abort("timeout"), timeout) : undefined;
+  const credentials: RequestCredentials = details.anonymous === true || details.withCredentials === false ? "omit" : "include";
+  const cache: RequestCache = details.nocache === true ? "no-store" : details.revalidate === true ? "no-cache" : "default";
   try {
     let response: Response | undefined;
     for (let redirects = 0; redirects <= 5; redirects++) {
@@ -279,11 +352,12 @@ async function performXmlHttpRequest(
         throw new Error("Request host is not allowed by this script's @connect metadata.");
       }
       response = await fetch(currentUrl.href, {
-        method, headers, ...(body === undefined ? {} : { body }),
-        credentials: "omit", redirect: "manual", cache: "no-store",
-        referrerPolicy: "no-referrer", signal: controller.signal
+        method, headers, ...(body === undefined || method === "GET" || method === "HEAD" ? {} : { body }),
+        credentials, redirect: "manual", cache, referrerPolicy: "no-referrer", signal: controller.signal
       });
       if (![301, 302, 303, 307, 308].includes(response.status)) break;
+      if (redirectMode === "error") throw new Error("The request was redirected and redirect mode is error.");
+      if (redirectMode === "manual") break;
       const location = response.headers.get("location");
       if (!location) break;
       if (redirects === 5) throw new Error("Too many redirects.");
@@ -294,19 +368,16 @@ async function performXmlHttpRequest(
       if (shouldRewriteRedirectToGet(response.status, method)) {
         method = "GET";
         body = undefined;
-        for (const header of ["content-type", "content-encoding", "content-language", "content-location"]) {
-          headers.delete(header);
-        }
+        for (const header of ["content-type", "content-encoding", "content-language", "content-location"]) headers.delete(header);
       }
     }
     if (!response || response.type === "opaqueredirect") throw new Error("The server returned an unreadable redirect.");
     const responseHeaders: string[] = [];
     response.headers.forEach((value, name) => responseHeaders.push(name + ": " + value));
     const responseEvent = {
-      status: response.status,
-      statusText: response.statusText,
-      finalUrl: currentUrl.href,
-      responseHeaders: responseHeaders.join("\r\n")
+      status: response.status, statusText: response.statusText, finalUrl: currentUrl.href,
+      responseHeaders: responseHeaders.join("\r\n"),
+      ...(details.context === undefined ? {} : { context: details.context })
     };
     emitNetworkEvent(worldId, requestId, { type: "request-state", readyState: 2, ...responseEvent });
     const contentLength = Number(response.headers.get("content-length"));
@@ -314,6 +385,13 @@ async function performXmlHttpRequest(
     const reader = response.body?.getReader();
     const chunks: Uint8Array[] = [];
     let total = 0;
+    const mimeSource = typeof details.overrideMimeType === "string" ? details.overrideMimeType : response.headers.get("content-type") || "";
+    const charset = mimeSource.match(/charset\s*=\s*["']?([^;"'\s]+)/i)?.[1] || "utf-8";
+    let decoder: TextDecoder | undefined;
+    if (responseType !== "arraybuffer" && responseType !== "blob") {
+      try { decoder = new TextDecoder(charset); } catch { decoder = new TextDecoder(); }
+    }
+    let partialText = "";
     if (reader) {
       while (true) {
         const { done, value } = await reader.read();
@@ -324,29 +402,34 @@ async function performXmlHttpRequest(
           throw new Error("Response exceeded the 5 MB safety limit.");
         }
         chunks.push(value);
-        emitNetworkEvent(worldId, requestId, { type: "request-state", readyState: 3, ...responseEvent });
-        emitNetworkEvent(worldId, requestId, { type: "progress", loaded: total, ...(lengthComputable ? { total: contentLength } : {}), lengthComputable });
+        const responseTextChunk = decoder ? decoder.decode(value, { stream: true }) : "";
+        partialText += responseTextChunk;
+        emitNetworkEvent(worldId, requestId, {
+          type: "request-state", readyState: 3, ...responseEvent,
+          ...(decoder ? { responseTextChunk } : {})
+        });
+        emitNetworkEvent(worldId, requestId, {
+          type: "progress", loaded: total,
+          ...(lengthComputable ? { total: contentLength } : {}),
+          lengthComputable
+        });
       }
     }
+    if (decoder) partialText += decoder.decode();
     const bytes = new Uint8Array(total);
     let offset = 0;
     for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-    const responseText = new TextDecoder().decode(bytes);
-    const responseType = typeof details.responseType === "string" ? details.responseType : "text";
-    if (!["text", "json", "arraybuffer", "blob"].includes(responseType)) {
-      throw new Error("Unsupported responseType. Use text, json, arraybuffer, or blob.");
-    }
+    const responseText = decoder ? partialText : "";
     let responseValue: unknown = responseText;
     if (responseType === "json") {
       try { responseValue = JSON.parse(responseText) as unknown; } catch { responseValue = null; }
     } else if (responseType === "arraybuffer" || responseType === "blob") {
       let binary = "";
-      for (let i = 0; i < bytes.length; i += 0x8000) {
-        binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      for (let index = 0; index < bytes.length; index += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
       }
       responseValue = {
-        __shimBinary: responseType,
-        data: btoa(binary),
+        __shimBinary: responseType, data: btoa(binary),
         ...(responseType === "blob" ? { type: response.headers.get("content-type") || "application/octet-stream" } : {})
       };
     }
