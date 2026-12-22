@@ -237,10 +237,10 @@ browser.runtime.onMessage.addListener(async (message) => {
     makeScript("android-all-frames", "Android all frames", "run-at document-start", reportBody("all-frames")),
     makeScript("android-no-frames", "Android noframes", "run-at document-start\nnoframes", reportBody("no-frames")),
     makeScript("android-document-body", "Android document body", "run-at document-body", reportBody("document-body")),
-    makeScript("android-unsafe-window", "Android unsafeWindow", "run-at document-idle\\ngrant unsafeWindow", [
+    makeScript("android-unsafe-window", "Android unsafeWindow", "run-at document-idle\ngrant unsafeWindow", [
       "const target = typeof unsafeWindow === 'object' ? unsafeWindow : null;",
       "void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: 'unsafeWindow', ok: Boolean(target && target.__shimPageGlobalProbe === 'from-page-world') });"
-    ].join("\\n")),
+    ].join("\n")),
     makeScript("android-menu", "Android menu and DOM APIs", "run-at document-start\ngrant GM_registerMenuCommand\ngrant GM_unregisterMenuCommand\ngrant GM_addElement\ngrant GM_setClipboard", [
       "const added = GM_addElement('div', { id: 'shim-android-added', textContent: 'added' });",
       "void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: 'addElement', ok: Boolean(added && added.isConnected && added.textContent === 'added') });",
