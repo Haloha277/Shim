@@ -79,7 +79,7 @@ describe("Firefox userscript registration", () => {
     expect(() => new Function(registration.js[0]?.code ?? "")).not.toThrow();
   });
   it("decodes binary GM_xmlhttpRequest responses in the userscript world", async () => {
-    const item = makeScript("// ==UserScript==\\n// @name Binary network\\n// @match https://example.com/*\\n// @grant GM_xmlhttpRequest\\n// @connect api.example.org\\n// ==/UserScript==\\nGM_xmlhttpRequest({ url: 'https://api.example.org/file', responseType: 'arraybuffer' });");
+    const item = makeScript("// ==UserScript==\n// @name Binary network\n// @match https://example.com/*\n// @grant GM_xmlhttpRequest\n// @connect api.example.org\n// ==/UserScript==\nGM_xmlhttpRequest({ url: 'https://api.example.org/file', responseType: 'arraybuffer' });");
     const registration = await createRegistration(item, {});
     const code = registration.js[0]?.code ?? "";
     expect(code).toContain("__shimDecodeBinary");
@@ -88,7 +88,7 @@ describe("Firefox userscript registration", () => {
     expect(() => new Function(code)).not.toThrow();
   });
   it("does not expose network request APIs without a grant", async () => {
-    const item = makeScript("// ==UserScript==\\n// @name No network\\n// @match https://example.com/*\\n// @grant none\\n// ==/UserScript==\\nconsole.log('safe');");
+    const item = makeScript("// ==UserScript==\n// @name No network\n// @match https://example.com/*\n// @grant none\n// ==/UserScript==\nconsole.log('safe');");
     const registration = await createRegistration(item, {});
     expect(registration.js[0]?.code).not.toContain("GM_xmlhttpRequest");
     expect(registration.js[0]?.code).not.toContain("__shimDecodeBinary");
