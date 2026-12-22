@@ -1,4 +1,5 @@
 import { listScripts, setScriptValue, deleteScriptValue, getScriptValues } from "../shared/storage";
+import { shouldRewriteRedirectToGet } from "../shared/http-redirect";
 import { scriptMatches } from "../shared/matcher";
 import { isConnectAllowed } from "../shared/permissions";
 import { hostPatternsForMetadata } from "../shared/permissions";
@@ -205,7 +206,7 @@ async function performXmlHttpRequest(
   const controller = new AbortController();
   activeRequests.set(requestKey, controller);
   emitNetworkEvent(worldId, requestId, { type: "request-state", readyState: 1 });
-  const method = String(details.method || "GET").toUpperCase();
+  let method = String(details.method || "GET").toUpperCase();
   if (!["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"].includes(method)) {
     activeRequests.delete(requestKey);
     throw new Error("This HTTP method is not supported.");
@@ -257,8 +258,12 @@ async function performXmlHttpRequest(
       if (!location) break;
       if (redirects === 5) throw new Error("Too many redirects.");
       currentUrl = new URL(location, currentUrl);
-      if (response.status === 303 || ((response.status === 301 || response.status === 302) && method === "POST")) {
+      if (shouldRewriteRedirectToGet(response.status, method)) {
+        method = "GET";
         body = undefined;
+        for (const header of ["content-type", "content-encoding", "content-language", "content-location"]) {
+          headers.delete(header);
+        }
       }
     }
     if (!response || response.type === "opaqueredirect") throw new Error("The server returned an unreadable redirect.");
