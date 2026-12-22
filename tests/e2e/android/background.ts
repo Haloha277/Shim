@@ -22,7 +22,7 @@ type AndroidRuntime = typeof browser.runtime & {
   };
 };
 const runtime = browser.runtime as AndroidRuntime;
-const api = (browser as unknown as { userScripts?: AndroidUserScriptsAPI }).userScripts;
+function getApi(): AndroidUserScriptsAPI | undefined {\n  return (browser as unknown as { userScripts?: AndroidUserScriptsAPI }).userScripts;\n}
 let activeRegistrations: LifecycleRegistration[] = [];
 let detachLifecycle: (() => void) | undefined;
 const received: Array<AndroidE2EResult & { frameId: number }> = [];
@@ -75,7 +75,7 @@ function hasExpectedResults(): boolean {
 }
 
 async function restoreLifecycle(): Promise<void> {
-  if (!api) throw new Error("Firefox userScripts API is unavailable.");
+  const currentApi = getApi();\n  if (!currentApi) throw new Error("Firefox userScripts API is unavailable.");
   if (lifecycleRestorePromise) return lifecycleRestorePromise;
   lifecycleRestorePromise = (async () => {
     const stored = await browser.storage.local.get(["androidE2eScripts", "androidE2eResults"]) as {
@@ -97,11 +97,11 @@ async function restoreLifecycle(): Promise<void> {
         updatedAt: 1
       };
       const registration = await createRegistration(script, {});
-      await api.configureWorld({ worldId: registration.worldId, messaging: true });
+      await currentApi.configureWorld({ worldId: registration.worldId, messaging: true });
       next.push({ script, registration });
       registrations.push(registration);
     }
-    const existingIds = new Set((await api.getScripts()).map((item) => item.id));
+    const existingIds = new Set((await currentApi.getScripts()).map((item) => item.id));
     if (!registrations.every((item) => existingIds.has(item.id))) {
       await api.unregister();
       await api.register(registrations);
@@ -111,7 +111,7 @@ async function restoreLifecycle(): Promise<void> {
     detachLifecycle = attachSpaLifecycleListeners(
       browser.webNavigation as unknown as Parameters<typeof attachSpaLifecycleListeners>[0],
       browser.tabs as unknown as Parameters<typeof attachSpaLifecycleListeners>[1],
-      () => api,
+      getApi,
       () => activeRegistrations
     );
     if (!resultsPageOpened && hasExpectedResults()) {
@@ -143,7 +143,7 @@ runtime.onUserScriptMessage?.addListener((message, sender) => {
 browser.runtime.onMessage.addListener(async (message) => {
   if (!message || typeof message !== "object" ||
       (message as { type?: string }).type !== "SHIM_ANDROID_E2E_START") return undefined;
-  if (!api) throw new Error("Firefox userScripts API is unavailable.");
+  if (!getApi()) throw new Error("Firefox userScripts API is unavailable.");
   const definitions = [
     makeScript("android-all-frames", "Android all frames", "run-at document-start", reportBody("all-frames")),
     makeScript("android-no-frames", "Android noframes", "run-at document-start\\nnoframes", reportBody("no-frames")),
