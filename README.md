@@ -2,7 +2,7 @@
 
 Shim is a Firefox-first userscript manager. The project aims for broad compatibility with established userscript managers while maintaining an independent implementation, UI, and security model.
 
-## Current status — 0.3.0
+## Current status — 0.4.0
 
 The extension now has a Firefox userscript execution foundation with per-script site access prompts. It uses Firefox's dedicated Manifest V3 `userScripts` API, not string evaluation in a regular extension content script. Scripts are registered in isolated `USER_SCRIPT` worlds with a distinct world per script. Execution is gated by Firefox's optional `userScripts` permission, requested from a user action.
 
@@ -13,11 +13,12 @@ Implemented:
 - Firefox `userScripts` registration and synchronization.
 - Optional per-site host permissions requested when a user enables a script; the extension no longer asks for all-site access at installation.
 - Isolated per-script execution worlds and a grant-checked message bridge.
-- Initial GM APIs: `GM_info`, `GM_addStyle`, `GM_getValue`, `GM_setValue`, `GM_deleteValue`, `GM_listValues`, `GM_openInTab`, and `GM_notification`.
+- Initial GM APIs: `GM_info`, `GM_addStyle`, `GM_getValue`, `GM_setValue`, `GM_deleteValue`, `GM_listValues`, `GM_openInTab`, `GM_notification`, and a first `GM_xmlhttpRequest` implementation gated by `@grant` and `@connect`.
 - Typecheck, lint, unit tests, Firefox build, web-ext lint, and package CI.
 
 Not yet at Tampermonkey parity:
-- `GM_xmlhttpRequest`, `GM_download`, `GM_getResourceText/URL`, and `@require` with integrity checks.
+- `GM_download`, `GM_getResourceText/URL`, and `@require` with integrity checks.
+- Full `GM_xmlhttpRequest` compatibility (binary response types, upload progress, response streaming, and complete callback semantics) and real Firefox integration tests.
 - Full GM API compatibility, including value-change listeners and exact synchronous legacy behavior.
 - Update engine, update review/diff, encrypted backup/restore, sync.
 - Advanced editor with syntax highlighting, tabs, and metadata editor.

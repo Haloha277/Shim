@@ -1,5 +1,6 @@
 import { listScripts, setScriptValue, deleteScriptValue } from "../shared/storage";
 import { scriptMatches } from "../shared/matcher";
+import { isConnectAllowed } from "../shared/permissions";
 import { hostPatternsForMetadata } from "../shared/permissions";
 import { createRegistration, isGrantAllowed, worldIdFor } from "./user-script-engine";
 import type { UserScriptsAPI, UserScriptMessageSender } from "./user-script-engine";
@@ -17,6 +18,8 @@ const runtime = browser.runtime as typeof browser.runtime & {
   onUserScriptMessage?: { addListener(listener: (message: unknown, sender: UserScriptMessageSender) => Promise<unknown> | unknown): void };
 };
 let syncQueue: Promise<void> = Promise.resolve();
+let messageListenerRegistered = false;
+const activeRequests = new Map<string, AbortController>();
 
 async function hasPermission(): Promise<boolean> {
   return permissions.contains({ permissions: ["userScripts"] });
@@ -47,6 +50,113 @@ function scheduleSync(): void {
   });
 }
 
+async function performXmlHttpRequest(
+  script: UserScript,
+  worldId: string,
+  requestId: string,
+  details: Record<string, unknown>
+): Promise<unknown> {
+  if (typeof details.url !== "string" || details.url.length > 8192) throw new Error("GM_xmlhttpRequest requires a valid URL.");
+  let currentUrl = new URL(details.url);
+  const controller = new AbortController();
+  const requestKey = worldId + ":" + requestId;
+  activeRequests.set(requestKey, controller);
+  const method = String(details.method || "GET").toUpperCase();
+  if (!["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"].includes(method)) {
+    activeRequests.delete(requestKey);
+    throw new Error("This HTTP method is not supported.");
+  }
+  let body: string | undefined;
+  if (details.data !== undefined && details.data !== null) {
+    if (typeof details.data !== "string") {
+      activeRequests.delete(requestKey);
+      throw new Error("Only string request bodies are supported in this version.");
+    }
+    body = details.data;
+  }
+  if (method === "GET" || method === "HEAD") body = undefined;
+  const headers = new Headers();
+  if (details.headers && typeof details.headers === "object") {
+    for (const [name, value] of Object.entries(details.headers as Record<string, unknown>)) {
+      const lower = name.toLowerCase();
+      if (["cookie", "host", "origin", "referer", "content-length"].includes(lower) ||
+          lower.startsWith("sec-") || lower.startsWith("proxy-")) {
+        activeRequests.delete(requestKey);
+        throw new Error("Restricted request header: " + name);
+      }
+      if (typeof value !== "string") {
+        activeRequests.delete(requestKey);
+        throw new Error("Request header values must be strings.");
+      }
+      headers.set(name, value);
+    }
+  }
+  const timeout = typeof details.timeout === "number" && Number.isFinite(details.timeout)
+    ? Math.max(0, Math.min(details.timeout, 120000)) : 0;
+  const timeoutId = timeout ? setTimeout(() => controller.abort(), timeout) : undefined;
+  try {
+    let response: Response | undefined;
+    for (let redirects = 0; redirects <= 5; redirects++) {
+      if (currentUrl.protocol !== "https:" && currentUrl.protocol !== "http:") {
+        throw new Error("Only HTTP and HTTPS URLs are supported.");
+      }
+      if (!isConnectAllowed(script.metadata, currentUrl.href)) {
+        throw new Error("Request host is not allowed by this script's @connect metadata.");
+      }
+      response = await fetch(currentUrl.href, {
+        method, headers, ...(body === undefined ? {} : { body }),
+        credentials: "omit", redirect: "manual", cache: "no-store",
+        referrerPolicy: "no-referrer", signal: controller.signal
+      });
+      if (![301, 302, 303, 307, 308].includes(response.status)) break;
+      const location = response.headers.get("location");
+      if (!location) break;
+      if (redirects === 5) throw new Error("Too many redirects.");
+      currentUrl = new URL(location, currentUrl);
+      if (response.status === 303 || ((response.status === 301 || response.status === 302) && method === "POST")) {
+        body = undefined;
+      }
+    }
+    if (!response || response.type === "opaqueredirect") throw new Error("The server returned an unreadable redirect.");
+    const reader = response.body?.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    if (reader) {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > 5 * 1024 * 1024) {
+          await reader.cancel();
+          throw new Error("Response exceeded the 5 MB safety limit.");
+        }
+        chunks.push(value);
+      }
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    const responseText = new TextDecoder().decode(bytes);
+    let responseValue: unknown = responseText;
+    if (details.responseType === "json") {
+      try { responseValue = JSON.parse(responseText) as unknown; } catch { responseValue = null; }
+    }
+    const responseHeaders: string[] = [];
+    response.headers.forEach((value, name) => responseHeaders.push(name + ": " + value));
+    return {
+      readyState: 4, status: response.status, statusText: response.statusText,
+      finalUrl: currentUrl.href, responseText, response: responseValue,
+      responseHeaders: responseHeaders.join("\r\n")
+    };
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error("The request was aborted or timed out.");
+    throw error;
+  } finally {
+    if (timeoutId !== undefined) clearTimeout(timeoutId);
+    activeRequests.delete(requestKey);
+  }
+}
+
 async function onUserScriptMessage(message: unknown, sender: UserScriptMessageSender): Promise<unknown> {
   if (!message || typeof message !== "object" || !sender.userScriptWorldId) return undefined;
   const payload = message as { __shim?: boolean; method?: string; args?: unknown[] };
@@ -75,6 +185,18 @@ async function onUserScriptMessage(message: unknown, sender: UserScriptMessageSe
         : {};
       return browser.tabs.create({ url: url.href, active: options.active !== false });
     }
+    case "xmlHttpRequest": {
+      if (typeof first !== "string" || first.length > 128) throw new Error("Invalid request ID.");
+      const details = payload.args[1];
+      if (!details || typeof details !== "object" || Array.isArray(details)) throw new Error("Invalid request details.");
+      return performXmlHttpRequest(script, sender.userScriptWorldId, first, details as Record<string, unknown>);
+    }
+    case "abortRequest": {
+      if (typeof first !== "string") return false;
+      const controller = activeRequests.get(sender.userScriptWorldId + ":" + first);
+      if (controller) { controller.abort(); return true; }
+      return false;
+    }
     case "notification": {
       const details = first && typeof first === "object"
         ? first as { title?: string; text?: string; image?: string }
@@ -94,7 +216,10 @@ async function onUserScriptMessage(message: unknown, sender: UserScriptMessageSe
 async function initialize(): Promise<void> {
   const api = getUserScriptsApi();
   if (!api || !(await hasPermission())) return;
-  runtime.onUserScriptMessage?.addListener(onUserScriptMessage);
+  if (!messageListenerRegistered && runtime.onUserScriptMessage) {
+    runtime.onUserScriptMessage.addListener(onUserScriptMessage);
+    messageListenerRegistered = true;
+  }
   await syncScripts();
 }
 

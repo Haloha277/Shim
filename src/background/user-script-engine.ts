@@ -23,11 +23,11 @@ export interface UserScriptMessageSender { userScriptWorldId?: string; }
 
 const LEGACY: Record<string, string> = {
   getValue: "GM_getValue", setValue: "GM_setValue", deleteValue: "GM_deleteValue",
-  listValues: "GM_listValues", openInTab: "GM_openInTab", notification: "GM_notification"
+  listValues: "GM_listValues", openInTab: "GM_openInTab", notification: "GM_notification", xmlHttpRequest: "GM_xmlhttpRequest"
 };
 const MODERN: Record<string, string> = {
   getValue: "GM.getValue", setValue: "GM.setValue", deleteValue: "GM.deleteValue",
-  listValues: "GM.listValues", openInTab: "GM.openInTab", notification: "GM.notification"
+  listValues: "GM.listValues", openInTab: "GM.openInTab", notification: "GM.notification", xmlHttpRequest: "GM.xmlHttpRequest"
 };
 export function worldIdFor(id: string): string {
   return "shim-" + id.replace(/[^a-zA-Z0-9-]/g, "-");
@@ -85,6 +85,11 @@ function apiBootstrap(script: UserScript, values: Record<string, unknown>): stri
   if (hasGrant(script.metadata, LEGACY.notification!, MODERN.notification)) {
     lines.push("globalThis.GM_notification = (details, title) => __shimSend('notification', [details, title]);");
     lines.push("__shimGM.notification = globalThis.GM_notification;");
+  }
+  if (hasGrant(script.metadata, LEGACY.xmlHttpRequest!, MODERN.xmlHttpRequest)) {
+    lines.push("const __shimRequest = (details) => { const id = 'req-' + Date.now() + '-' + Math.random().toString(36).slice(2); const clean = {}; for (const key of Object.keys(details || {})) { if (!key.startsWith('on') && typeof details[key] !== 'function') clean[key] = details[key]; } const promise = __shimSend('xmlHttpRequest', [id, clean]); promise.then((response) => { if (typeof details.onload === 'function') details.onload(response); }, (error) => { if (typeof details.onerror === 'function') details.onerror({ error: String(error) }); }); return { abort: () => { void __shimSend('abortRequest', [id]); } }; };");
+    lines.push("globalThis.GM_xmlhttpRequest = __shimRequest;");
+    lines.push("__shimGM.xmlHttpRequest = (details) => { let handle; const promise = new Promise((resolve, reject) => { handle = __shimRequest({ ...details, onload: resolve, onerror: reject }); }); promise.abort = () => { if (handle) handle.abort(); }; return promise; };");
   }
   lines.push("if (Object.keys(__shimGM).length) Object.defineProperty(globalThis, 'GM', { value: Object.freeze(__shimGM) });");
   lines.push("})();");
