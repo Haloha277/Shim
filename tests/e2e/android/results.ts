@@ -23,9 +23,11 @@ const render = async (): Promise<void> => {
     ["SPA hashchange", has("all-frames", (item) => item.frameId === 0 && item.href.includes("#shim-hash"))]
   ] as const;
   if (output) {
+    const storedWithDiagnostics = await browser.storage.local.get("androidE2eDiagnostics") as { androidE2eDiagnostics?: string[] };
     output.textContent = checks.map(([name, passed]) => (passed ? "PASS: " : "WAIT/FAIL: ") + name).join("\n") +
       "\n\nEvents received: " + rows.length +
-      "\n\n" + rows.map((item) => item.script + " | frame=" + item.frameId + " | " + item.href + " | readyState=" + item.readyState + " | body=" + item.bodyPresent).join("\n");
+      "\n\n" + rows.map((item) => item.script + " | frame=" + item.frameId + " | " + item.href + " | readyState=" + item.readyState + " | body=" + item.bodyPresent).join("\n") +
+      "\n\nDiagnostics:\n" + (storedWithDiagnostics.androidE2eDiagnostics ?? []).join("\n");
   }
 };
 void render();

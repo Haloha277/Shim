@@ -28,6 +28,15 @@ function getApi(): AndroidUserScriptsAPI | undefined {
 let activeRegistrations: LifecycleRegistration[] = [];
 let detachLifecycle: (() => void) | undefined;
 const received: Array<AndroidE2EResult & { frameId: number }> = [];
+const diagnostics: string[] = [];
+let diagnosticQueue = Promise.resolve();
+function recordDiagnostic(label: string, detail: unknown): void {
+  diagnostics.push(label + ": " + JSON.stringify(detail));
+  if (diagnostics.length > 100) diagnostics.shift();
+  diagnosticQueue = diagnosticQueue.then(() =>
+    browser.storage.local.set({ androidE2eDiagnostics: diagnostics })
+  );
+}
 let resultsPageOpened = false;
 let lifecycleRestorePromise: Promise<void> | undefined;
 
@@ -111,10 +120,39 @@ async function restoreLifecycle(): Promise<void> {
     }
     activeRegistrations = next;
     detachLifecycle?.();
+    const tracedApiProvider = (): AndroidUserScriptsAPI | undefined => {
+      const api = getApi();
+      if (!api) return undefined;
+      return {
+        configureWorld: (options) => api.configureWorld(options),
+        getScripts: () => api.getScripts(),
+        register: (scripts) => api.register(scripts),
+        unregister: (filter) => api.unregister(filter),
+        execute: async (injection) => {
+          recordDiagnostic("execute-request", {
+            target: injection.target,
+            world: injection.world,
+            worldId: injection.worldId,
+            url: injection.js[0]?.code.slice(0, 120)
+          });
+          try {
+            const result = await api.execute(injection);
+            recordDiagnostic("execute-result", result);
+            return result;
+          } catch (error) {
+            recordDiagnostic("execute-error", String(error));
+            throw error;
+          }
+        }
+      };
+    };
+    const navigation = browser.webNavigation as unknown as Parameters<typeof attachSpaLifecycleListeners>[0];
+    navigation.onHistoryStateUpdated.addListener((details) => recordDiagnostic("history-event", details));
+    navigation.onReferenceFragmentUpdated.addListener((details) => recordDiagnostic("fragment-event", details));
     detachLifecycle = attachSpaLifecycleListeners(
-      browser.webNavigation as unknown as Parameters<typeof attachSpaLifecycleListeners>[0],
+      navigation,
       browser.tabs as unknown as Parameters<typeof attachSpaLifecycleListeners>[1],
-      getApi,
+      tracedApiProvider,
       () => activeRegistrations
     );
     if (!resultsPageOpened && hasExpectedResults()) {
@@ -160,9 +198,11 @@ browser.runtime.onMessage.addListener(async (message) => {
     makeScript("android-document-body", "Android document body", "run-at document-body", reportBody("document-body"))
   ];
   received.length = 0;
+  diagnostics.length = 0;
   resultsPageOpened = false;
   await browser.storage.local.set({
     androidE2eResults: [],
+    androidE2eDiagnostics: [],
     androidE2eScripts: definitions.map((script) => ({ id: script.id, source: script.source }))
   });
   await restoreLifecycle();
