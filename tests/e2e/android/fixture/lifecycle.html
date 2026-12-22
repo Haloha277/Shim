@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shim Android SPA lifecycle fixture</title>
+</head>
+<body>
+  <h1>Shim Android SPA fixture</h1>
+  <p id="route">initial</p>
+  <iframe title="Cross-origin lifecycle frame" src="http://10.0.2.2:8766/frame.html"></iframe>
+  <script>
+    const route = document.getElementById("route");
+    setTimeout(() => {
+      history.pushState({ step: 1 }, "", "?push=1");
+      route.textContent = location.href;
+    }, 1800);
+    setTimeout(() => {
+      history.replaceState({ step: 2 }, "", "?replace=1");
+      route.textContent = location.href;
+    }, 3600);
+    setTimeout(() => {
+      location.hash = "shim-hash";
+      route.textContent = location.href;
+    }, 5400);
+  </script>
+</body>
+</html>

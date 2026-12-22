@@ -1,0 +1,32 @@
+interface AndroidE2EResult {
+  script: string;
+  href: string;
+  readyState: string;
+  bodyPresent: boolean;
+  frame: "top" | "iframe";
+  count: number;
+  frameId: number;
+}
+const output = document.querySelector<HTMLPreElement>("#output");
+const render = async (): Promise<void> => {
+  const stored = await browser.storage.local.get("androidE2eResults") as { androidE2eResults?: AndroidE2EResult[] };
+  const rows = stored.androidE2eResults ?? [];
+  const has = (script: string, predicate: (item: AndroidE2EResult) => boolean): boolean =>
+    rows.some((item) => item.script === script && predicate(item));
+  const checks = [
+    ["document-start before body", has("all-frames", (item) => item.frameId === 0 && item.readyState === "loading" && !item.bodyPresent)],
+    ["document-body after body exists", has("document-body", (item) => item.frameId === 0 && item.bodyPresent)],
+    ["cross-origin iframe injection", has("all-frames", (item) => item.frameId > 0 && item.href.includes("frame.html"))],
+    ["@noframes excludes iframe", has("no-frames", (item) => item.frameId === 0) && !has("no-frames", (item) => item.frameId > 0)],
+    ["SPA pushState", has("all-frames", (item) => item.frameId === 0 && item.href.includes("push=1"))],
+    ["SPA replaceState", has("all-frames", (item) => item.frameId === 0 && item.href.includes("replace=1"))],
+    ["SPA hashchange", has("all-frames", (item) => item.frameId === 0 && item.href.includes("#shim-hash")]
+  ] as const;
+  if (output) {
+    output.textContent = checks.map(([name, passed]) => (passed ? "PASS: " : "WAIT/FAIL: ") + name).join("\n") +
+      "\n\nEvents received: " + rows.length +
+      "\n\n" + rows.map((item) => item.script + " | frame=" + item.frameId + " | " + item.href + " | readyState=" + item.readyState + " | body=" + item.bodyPresent).join("\n");
+  }
+};
+void render();
+browser.storage.onChanged.addListener(() => { void render(); });

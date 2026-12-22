@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shim Android E2E</title>
+  <style>
+    body { font: 16px system-ui, sans-serif; margin: 24px; }
+    button { display: block; width: 100%; padding: 18px; font-size: 16px; }
+    #status { margin-top: 16px; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <h1>Shim Android lifecycle test</h1>
+  <p>Automated Firefox for Android test harness.</p>
+  <button id="run">Grant permissions and run Android lifecycle test</button>
+  <p id="status" role="status">Waiting for test start.</p>
+  <script type="module" src="./popup.ts"></script>
+</body>
+</html>
