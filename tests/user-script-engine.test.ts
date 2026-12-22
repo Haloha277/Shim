@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { parseMetadata } from "../src/shared/metadata";
-import { createRegistration, worldIdFor } from "../src/background/user-script-engine";
+import { createRegistration, worldIdFor, wrapDocumentBody } from "../src/background/user-script-engine";
 import type { UserScript } from "../src/shared/types";
 
 function makeScript(source: string): UserScript {
@@ -186,5 +186,27 @@ describe("Firefox userscript registration", () => {
     const registration = await createRegistration(item, {});
     expect(registration.js).toHaveLength(1);
     expect(registration.js[0]?.code).not.toContain("GM_getValue");
+  });
+});
+describe("document-body lifecycle scheduler", () => {
+  it("runs immediately when body already exists", () => {
+    const code = wrapDocumentBody("globalThis.__shimBodyRan = true;");
+    expect(code).toContain("if (execute()) return;");
+    expect(code).toContain("observer?.disconnect()");
+    expect(code).toContain("observer = undefined");
+    expect(code).toContain("observer.observe(document, { childList: true, subtree: true })");
+    expect(() => new Function(code)).not.toThrow();
+  });
+  it("disconnects the observer before executing the userscript when body appears", () => {
+    const code = wrapDocumentBody("globalThis.__shimBodyRan = true;");
+    expect(code.indexOf("observer?.disconnect()")).toBeLessThan(code.indexOf("globalThis.__shimBodyRan = true"));
+    expect(code).toContain("if (document.body) execute();");
+  });
+  it("registers document-body at document_start and keeps noframes top-frame-only", async () => {
+    const item = makeScript("// ==UserScript==\\n// @name Body\\n// @match https://example.com/*\\n// @run-at document-body\\n// @noframes\\n// @grant none\\n// ==/UserScript==\\ndocument.body.dataset.ready = 'yes';");
+    const registration = await createRegistration(item, {});
+    expect(registration.runAt).toBe("document_start");
+    expect(registration.allFrames).toBe(false);
+    expect(registration.js[0]?.code).toContain("observer?.disconnect()");
   });
 });

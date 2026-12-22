@@ -18,6 +18,13 @@ export interface UserScriptsAPI {
   getScripts(): Promise<RegisteredUserScript[]>;
   register(scripts: RegisteredUserScript[]): Promise<void>;
   unregister(filter?: { ids?: string[] }): Promise<void>;
+  execute(injection: {
+    target: { tabId: number; documentIds?: string[]; frameIds?: number[] };
+    js: Array<{ code: string }>;
+    world: "USER_SCRIPT";
+    worldId: string;
+    injectImmediately: boolean;
+  }): Promise<Array<{ documentId?: string; frameId: number; error?: string }>>;
 }
 export interface UserScriptMessageSender { userScriptWorldId?: string; }
 export interface UserScriptPort {
@@ -165,6 +172,25 @@ function matchGuard(metadata: UserScriptMetadata, source: string, bootstrap = ""
   return lines.join("\n");
 }
 
+export function wrapDocumentBody(code: string): string {
+  return [
+    "(() => {",
+    "let observer;",
+    "const execute = () => {",
+    "if (!document.body) return false;",
+    "observer?.disconnect();",
+    "observer = undefined;",
+    code,
+    "return true;",
+    "};",
+    "if (execute()) return;",
+    "observer = new MutationObserver(() => { execute(); });",
+    "observer.observe(document, { childList: true, subtree: true });",
+    "if (document.body) execute();",
+    "})();"
+  ].join("\\n");
+}
+
 function candidateGlobs(metadata: UserScriptMetadata): string[] {
   const patterns = [...metadata.match, ...metadata.include];
   if (patterns.some((pattern) => pattern.startsWith("/") && pattern.endsWith("/"))) return ["*"];
@@ -278,7 +304,9 @@ export async function createRegistration(script: UserScript, initialValues?: Rec
   const bootstrap = grants.length
     ? apiBootstrap(script, initialValues ?? await getScriptValues(script.id), dependencies.resources)
     : "";
-  const js = [{ code: matchGuard(script.metadata, script.source, bootstrap, dependencies.requires) }];
+  let code = matchGuard(script.metadata, script.source, bootstrap, dependencies.requires);
+  if (script.metadata.runAt === "document-body") code = wrapDocumentBody(code);
+  const js = [{ code }];
   const hasMatchRules = script.metadata.match.length > 0;
   const matches = hasMatchRules ? script.metadata.match : ["<all_urls>"];
   // Firefox combines matches and includeGlobs as an intersection. When both
@@ -291,8 +319,9 @@ export async function createRegistration(script: UserScript, initialValues?: Rec
     id: script.id, js, matches, ...(includeGlobs ? { includeGlobs } : {}),
     excludeMatches: script.metadata.excludeMatch.filter((pattern) => !pattern.startsWith("/") || !pattern.endsWith("/")),
     excludeGlobs: script.metadata.exclude.filter((pattern) => !pattern.startsWith("/") || !pattern.endsWith("/")),
-    runAt: script.metadata.runAt === "document-start" ? "document_start" :
-      script.metadata.runAt === "document-end" || script.metadata.runAt === "document-body" ? "document_end" : "document_idle",
+    runAt: script.metadata.runAt === "document-start" || script.metadata.runAt === "document-body"
+      ? "document_start"
+      : script.metadata.runAt === "document-end" ? "document_end" : "document_idle",
     allFrames: !script.metadata.noframes, world: "USER_SCRIPT", worldId: worldIdFor(script.id)
   };
 }

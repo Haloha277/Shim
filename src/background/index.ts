@@ -22,6 +22,7 @@ const runtime = browser.runtime as typeof browser.runtime & {
 let syncQueue: Promise<void> = Promise.resolve();
 let messageListenerRegistered = false;
 let userScriptConnectListenerRegistered = false;
+const lifecycleRegistrations = new Map<string, { script: UserScript; registration: Awaited<ReturnType<typeof createRegistration>> }>();
 const valueListenerPorts = new Map<UserScriptPort, { scriptId: string; contextId: string }>();
 const activeRequests = new Map<string, AbortController>();
 const cancelledRequests = new Set<string>();
@@ -50,10 +51,13 @@ async function syncScripts(): Promise<void> {
   }
   const registrations: Awaited<ReturnType<typeof createRegistration>>[] = [];
   const registeredScripts: UserScript[] = [];
+  const nextLifecycleRegistrations = new Map<string, { script: UserScript; registration: Awaited<ReturnType<typeof createRegistration>> }>();
   for (const script of permittedScripts) {
     try {
-      registrations.push(await createRegistration(script));
+      const registration = await createRegistration(script);
+      registrations.push(registration);
       registeredScripts.push(script);
+      nextLifecycleRegistrations.set(script.id, { script, registration });
     } catch (error) {
       console.warn("[Shim] Skipping script with unavailable or invalid dependencies:", script.metadata.name, error);
     }
@@ -65,7 +69,69 @@ async function syncScripts(): Promise<void> {
   }
   await api.unregister();
   if (registrations.length) await api.register(registrations);
+  lifecycleRegistrations.clear();
+  for (const [id, item] of nextLifecycleRegistrations) lifecycleRegistrations.set(id, item);
 }
+
+type NavigationDetails = {
+  tabId: number;
+  frameId: number;
+  url: string;
+  documentId?: string;
+  documentLifecycle?: string;
+};
+type WebNavigationEvents = {
+  onHistoryStateUpdated: { addListener(listener: (details: NavigationDetails) => void): void };
+  onReferenceFragmentUpdated: { addListener(listener: (details: NavigationDetails) => void): void };
+};
+const webNavigation = browser.webNavigation as unknown as WebNavigationEvents;
+const lifecycleInFlight = new Set<string>();
+
+async function handleSpaNavigation(details: NavigationDetails): Promise<void> {
+  if (details.tabId < 0 || !details.url ||
+      (details.documentLifecycle && details.documentLifecycle !== "active")) return;
+  const api = getUserScriptsApi();
+  if (!api?.execute) return;
+  let parsed: URL;
+  try { parsed = new URL(details.url); } catch { return; }
+  if (!["http:", "https:", "file:", "ftp:"].includes(parsed.protocol)) return;
+  const frameId = details.frameId;
+  const candidates = [...lifecycleRegistrations.values()].filter(({ script }) =>
+    script.enabled && (!script.metadata.noframes || frameId === 0) &&
+    scriptMatches(script.metadata, details.url)
+  );
+  await Promise.all(candidates.map(async ({ script, registration }) => {
+    const key = [details.documentId || String(details.tabId) + ":" + frameId, script.id, details.url].join("|");
+    if (lifecycleInFlight.has(key)) return;
+    lifecycleInFlight.add(key);
+    try {
+      const registeredCode = registration.js[0]?.code;
+      if (!registeredCode) return;
+      const expectedUrl = JSON.stringify(details.url);
+      const code = "if (location.href !== " + expectedUrl + ") return;\\n" + registeredCode;
+      const target = details.documentId
+        ? { tabId: details.tabId, documentIds: [details.documentId] }
+        : { tabId: details.tabId, frameIds: [frameId] };
+      const results = await api.execute({
+        target, js: [{ code }], world: "USER_SCRIPT",
+        worldId: worldIdFor(script.id), injectImmediately: true
+      });
+      for (const result of results) {
+        if (result.error) console.warn("[Shim] SPA userscript injection failed:", script.metadata.name, result.error);
+      }
+    } catch (error) {
+      console.warn("[Shim] SPA lifecycle injection failed:", script.metadata.name, error);
+    } finally {
+      lifecycleInFlight.delete(key);
+    }
+  }));
+}
+webNavigation.onHistoryStateUpdated.addListener((details) => {
+  void handleSpaNavigation(details);
+});
+webNavigation.onReferenceFragmentUpdated.addListener((details) => {
+  void handleSpaNavigation(details);
+});
 
 function scheduleSync(): void {
   syncQueue = syncQueue.then(syncScripts).catch((error: unknown) => {
