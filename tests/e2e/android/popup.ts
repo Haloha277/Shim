@@ -8,11 +8,13 @@ button?.addEventListener("click", async () => {
   if (statusElement) statusElement.textContent = "Requesting Firefox permissions…";
   try {
     const permissionsApi = browser.permissions as unknown as { request(details: { permissions: string[]; origins: string[] }): Promise<boolean> };
-    const granted = await permissionsApi.request({
-      permissions: ["userScripts", "clipboardWrite"],
+    const scriptsGranted = await permissionsApi.request({
+      permissions: ["userScripts"],
       origins: []
     });
-    if (!granted) throw new Error("Firefox did not grant userScripts and host permissions.");
+    if (!scriptsGranted) throw new Error("Firefox did not grant userScripts and host permissions.");
+    const clipboardGranted = await permissionsApi.request({ permissions: ["clipboardWrite"], origins: [] });
+    if (!clipboardGranted) throw new Error("Firefox did not grant clipboardWrite permission.");
     const response = await browser.runtime.sendMessage({ type: "SHIM_ANDROID_E2E_START" }) as { ok?: boolean };
     if (!response?.ok) throw new Error("The Android lifecycle harness did not start.");
     if (statusElement) statusElement.textContent = "Permissions granted. Waiting for real browser lifecycle events…";
