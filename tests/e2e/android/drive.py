@@ -56,6 +56,7 @@ def tap_matching(root, predicate):
 
 deadline = time.time() + 120
 button_tapped = False
+clipboard_button_tapped = False
 allow_taps = 0
 advanced_permission_tapped = False
 last_dump = None
@@ -63,9 +64,9 @@ while time.time() < deadline:
     root = dump_ui()
     last_dump = root
     if not button_tapped:
-        button_tapped = tap_matching(root, lambda text, desc: "Grant permissions and run Android lifecycle test" in text or "Grant permissions and run Android lifecycle test" in desc)
+        button_tapped = tap_matching(root, lambda text, desc: "Grant script execution permission" in text or "Grant script execution permission" in desc)
         if button_tapped:
-            print("Tapped Android lifecycle harness start button.")
+            print("Tapped Android lifecycle harness script-permission button.")
         else:
             tap_matching(root, lambda text, desc: any(word in (text + " " + desc).lower() for word in ["ok", "okay", "start browsing", "skip", "continue", "not now", "no thanks", "start using firefox"]))
     elif not advanced_permission_tapped:
@@ -87,6 +88,13 @@ while time.time() < deadline:
             ]
             if visible_allow:
                 print("Firefox Allow control detected but has no usable bounds: " + repr([node.attrib for node in visible_allow]))
+    if button_tapped and advanced_permission_tapped and not clipboard_button_tapped:
+        clipboard_button_tapped = tap_matching(
+            root,
+            lambda text, desc: "Grant clipboard access and run tests" in text or "Grant clipboard access and run tests" in desc
+        )
+        if clipboard_button_tapped:
+            print("Tapped Android lifecycle harness clipboard-permission button.")
     if root is not None:
         all_text = " ".join(node.attrib.get("text", "") for node in root.iter("node"))
         if "SHIM ANDROID E2E RESULTS" in all_text:
