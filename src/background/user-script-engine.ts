@@ -59,7 +59,7 @@ function apiBootstrap(script: UserScript, values: Record<string, unknown>, resou
       author: script.metadata.author || "", matches: script.metadata.match,
       includes: script.metadata.include, excludes: script.metadata.exclude, grants: script.metadata.grants
     },
-    scriptHandler: "Shim", version: "0.7.0"
+    scriptHandler: "Shim", version: "0.9.1"
   };
   const lines = [
     "(() => {",

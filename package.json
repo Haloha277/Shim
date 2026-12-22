@@ -1,6 +1,6 @@
 {
   "name": "shim-userscript-manager",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "private": true,
   "description": "A secure, modular userscript manager for Firefox.",
   "type": "module",

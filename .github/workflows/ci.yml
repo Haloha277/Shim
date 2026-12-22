@@ -34,13 +34,16 @@ jobs:
           set -euo pipefail
           source_zip="$(find web-ext-artifacts -maxdepth 1 -type f -name '*.zip' -print -quit)"
           test -n "$source_zip"
-          cp "$source_zip" web-ext-artifacts/Shim-0.9.0.zip
-          cp "$source_zip" web-ext-artifacts/Shim-0.9.0.xpi
+          cp "$source_zip" web-ext-artifacts/Shim-0.9.1.zip
+          cp "$source_zip" web-ext-artifacts/Shim-0.9.1.xpi
+          unzip -tq web-ext-artifacts/Shim-0.9.1.zip
+          unzip -tq web-ext-artifacts/Shim-0.9.1.xpi
+          unzip -Z1 web-ext-artifacts/Shim-0.9.1.xpi | grep -qx "manifest.json"
       - uses: actions/upload-artifact@v4
         with:
           name: shim-firefox-build
           path: |
-            web-ext-artifacts/Shim-0.9.0.zip
-            web-ext-artifacts/Shim-0.9.0.xpi
+            web-ext-artifacts/Shim-0.9.1.zip
+            web-ext-artifacts/Shim-0.9.1.xpi
           if-no-files-found: error
           retention-days: 14

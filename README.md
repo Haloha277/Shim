@@ -2,7 +2,7 @@
 
 Shim is a Firefox-first userscript manager. The project aims for broad compatibility with established userscript managers while maintaining an independent implementation, UI, and security model.
 
-## Current status — 0.9.0
+## Current status — 0.9.1
 
 The extension now has a Firefox userscript execution foundation with per-script site access prompts. It uses Firefox's dedicated Manifest V3 `userScripts` API, not string evaluation in a regular extension content script. Scripts are registered in isolated `USER_SCRIPT` worlds with a distinct world per script. The URL and exclusion guard runs before GM API bootstrap and user code. Execution is gated by Firefox's optional `userScripts` permission, requested from a user action.
 
@@ -26,7 +26,7 @@ Not yet at Tampermonkey parity:
 
 `GM_xmlhttpRequest` currently supports text, JSON, ArrayBuffer, and Blob response types with a 5 MB response limit. It supports timeout and manual-abort callbacks, `onloadstart` / `onloadend`, intermediate ready states 1–3, and download progress events when the response stream provides chunks. A registration handshake prevents requests from racing network-event listener setup. Ready state 4 is delivered with the final response. The modern Promise rejects on network errors, timeout, and abort. Upload progress and response streaming to userscript code remain unsupported. The listed GM APIs are an initial compatibility layer and still require real-world Firefox integration tests before they can be considered fully compatible.
 
-The GitHub Actions artifact `shim-firefox-build` contains both `Shim-0.9.0.zip` and `Shim-0.9.0.xpi`. They contain the same built extension payload; the `.xpi` is an unsigned developer package (an XPI-formatted ZIP), not a Mozilla-signed AMO release. Standard Firefox release installation requires Mozilla signing. The ZIP is suitable for inspection and unpacked/manual testing.
+The GitHub Actions artifact `shim-firefox-build` contains both `Shim-0.9.1.zip` and `Shim-0.9.1.xpi`. They contain the same built extension payload; the `.xpi` is an unsigned developer package (an XPI-formatted ZIP), not a Mozilla-signed AMO release. Standard Firefox release installation requires Mozilla signing. The ZIP is suitable for inspection and unpacked/manual testing.
 
 ## Architecture
 
