@@ -1,9 +1,9 @@
-import { listScripts, setScriptValue, deleteScriptValue } from "../shared/storage";
+import { listScripts, setScriptValue, deleteScriptValue, getScriptValues } from "../shared/storage";
 import { scriptMatches } from "../shared/matcher";
 import { isConnectAllowed } from "../shared/permissions";
 import { hostPatternsForMetadata } from "../shared/permissions";
 import { createRegistration, isGrantAllowed, worldIdFor } from "./user-script-engine";
-import type { UserScriptsAPI, UserScriptMessageSender } from "./user-script-engine";
+import type { UserScriptsAPI, UserScriptMessageSender, UserScriptPort } from "./user-script-engine";
 import type { UserScript } from "../shared/types";
 
 type ShimPermissions = {
@@ -16,9 +16,12 @@ function getUserScriptsApi(): UserScriptsAPI | undefined {
 }
 const runtime = browser.runtime as typeof browser.runtime & {
   onUserScriptMessage?: { addListener(listener: (message: unknown, sender: UserScriptMessageSender) => Promise<unknown> | unknown): void };
+  onUserScriptConnect?: { addListener(listener: (port: UserScriptPort) => void): void };
 };
 let syncQueue: Promise<void> = Promise.resolve();
 let messageListenerRegistered = false;
+let userScriptConnectListenerRegistered = false;
+const valueListenerPorts = new Map<UserScriptPort, { scriptId: string; contextId: string }>();
 const activeRequests = new Map<string, AbortController>();
 
 async function hasPermission(): Promise<boolean> {
@@ -29,6 +32,10 @@ async function syncScripts(): Promise<void> {
   const api = getUserScriptsApi();
   if (!api || !(await hasPermission())) return;
   const scripts = (await listScripts()).filter((script) => script.enabled);
+  const activeIds = new Set(scripts.map((script) => script.id));
+  for (const [port, context] of valueListenerPorts) {
+    if (!activeIds.has(context.scriptId)) { valueListenerPorts.delete(port); try { port.disconnect(); } catch { /* Port already closed. */ } }
+  }
   const permittedScripts: UserScript[] = [];
   for (const script of scripts) {
     const origins = hostPatternsForMetadata(script.metadata);
@@ -57,6 +64,56 @@ function scheduleSync(): void {
   syncQueue = syncQueue.then(syncScripts).catch((error: unknown) => {
     console.error("[Shim] Script synchronization failed:", error);
   });
+}
+
+
+function valuesEqual(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  try { return JSON.stringify(left) === JSON.stringify(right); } catch { return false; }
+}
+
+function broadcastValueChange(
+  scriptId: string, key: string, oldValue: unknown, newValue: unknown,
+  deleted: boolean, sourceContextId: string
+): void {
+  for (const [port, context] of valueListenerPorts) {
+    if (context.scriptId !== scriptId || context.contextId === sourceContextId) continue;
+    try {
+      port.postMessage({
+        __shim: true, type: "value-changed", key, oldValue,
+        ...(deleted ? { deleted: true } : { newValue })
+      });
+    } catch {
+      valueListenerPorts.delete(port);
+    }
+  }
+}
+
+function onUserScriptConnect(port: UserScriptPort): void {
+  const worldId = port.sender?.userScriptWorldId;
+  if (!worldId || port.name !== "shim-value-listeners") {
+    try { port.disconnect(); } catch { /* Port already closed. */ }
+    return;
+  }
+  const onPortMessage = (message: unknown): void => {
+    if (!message || typeof message !== "object") return;
+    const payload = message as { __shim?: boolean; type?: string; contextId?: string };
+    if (payload.__shim !== true || payload.type !== "register-value-context" ||
+        typeof payload.contextId !== "string" || payload.contextId.length > 128) return;
+    void listScripts().then((scripts) => {
+      const script = scripts.find((item) => item.enabled && worldIdFor(item.id) === worldId);
+      if (!script || !isGrantAllowed(script, "addValueChangeListener")) {
+        try { port.disconnect(); } catch { /* Port already closed. */ }
+        return;
+      }
+      valueListenerPorts.set(port, { scriptId: script.id, contextId: payload.contextId });
+    }).catch((error: unknown) => {
+      console.error("[Shim] Could not register a value listener port:", error);
+      try { port.disconnect(); } catch { /* Port already closed. */ }
+    });
+  };
+  port.onMessage.addListener(onPortMessage);
+  port.onDisconnect.addListener(() => valueListenerPorts.delete(port));
 }
 
 async function performXmlHttpRequest(
@@ -177,14 +234,31 @@ async function onUserScriptMessage(message: unknown, sender: UserScriptMessageSe
   }
   const first = payload.args[0];
   switch (payload.method) {
-    case "setValue":
+    case "setValue": {
       if (typeof first !== "string") throw new Error("GM value keys must be strings.");
-      await setScriptValue(script.id, first, payload.args[1]);
+      const values = await getScriptValues(script.id);
+      const had = Object.prototype.hasOwnProperty.call(values, first);
+      const oldValue = values[first];
+      const newValue = payload.args[1];
+      await setScriptValue(script.id, first, newValue);
+      if (!had || !valuesEqual(oldValue, newValue)) {
+        broadcastValueChange(script.id, first, oldValue, newValue, false,
+          typeof payload.args[2] === "string" ? payload.args[2] : "");
+      }
       return true;
-    case "deleteValue":
+    }
+    case "deleteValue": {
       if (typeof first !== "string") throw new Error("GM value keys must be strings.");
+      const values = await getScriptValues(script.id);
+      const had = Object.prototype.hasOwnProperty.call(values, first);
+      const oldValue = values[first];
       await deleteScriptValue(script.id, first);
+      if (had) {
+        broadcastValueChange(script.id, first, oldValue, undefined, true,
+          typeof payload.args[1] === "string" ? payload.args[1] : "");
+      }
       return true;
+    }
     case "openInTab": {
       if (typeof first !== "string") throw new Error("GM_openInTab requires a URL.");
       const url = new URL(first);
@@ -228,6 +302,10 @@ async function initialize(): Promise<void> {
   if (!messageListenerRegistered && runtime.onUserScriptMessage) {
     runtime.onUserScriptMessage.addListener(onUserScriptMessage);
     messageListenerRegistered = true;
+  }
+  if (!userScriptConnectListenerRegistered && runtime.onUserScriptConnect) {
+    runtime.onUserScriptConnect.addListener(onUserScriptConnect);
+    userScriptConnectListenerRegistered = true;
   }
   await syncScripts();
 }

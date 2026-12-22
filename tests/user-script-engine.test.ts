@@ -41,6 +41,21 @@ describe("Firefox userscript registration", () => {
     expect(() => new Function(registration.js[0]?.code ?? "")).not.toThrow();
 
   });
+  it("exposes value change listeners only when explicitly granted", async () => {
+    const item = makeScript("// ==UserScript==\n// @name Value listeners\n// @match https://example.com/*\n// @grant GM_addValueChangeListener\n// @grant GM_removeValueChangeListener\n// ==/UserScript==\nGM_addValueChangeListener('counter', () => {});");
+    const registration = await createRegistration(item, {});
+    const code = registration.js[0]?.code ?? "";
+    expect(code).toContain("GM_addValueChangeListener");
+    expect(code).toContain("GM_removeValueChangeListener");
+    expect(code).toContain("register-value-context");
+    expect(code).toContain("value-changed");
+    expect(() => new Function(code)).not.toThrow();
+  });
+  it("does not expose value change listeners without grants", async () => {
+    const item = makeScript("// ==UserScript==\n// @name No value listeners\n// @match https://example.com/*\n// @grant none\n// ==/UserScript==\nconsole.log('safe');");
+    const registration = await createRegistration(item, {});
+    expect(registration.js[0]?.code).not.toContain("GM_addValueChangeListener");
+  });
   it("exposes the network request API only when explicitly granted", async () => {
     const item = makeScript("// ==UserScript==\n// @name Network\n// @match https://example.com/*\n// @grant GM_xmlhttpRequest\n// @connect api.example.org\n// ==/UserScript==\nGM_xmlhttpRequest({ url: 'https://api.example.org' });");
     const registration = await createRegistration(item, {});

@@ -20,14 +20,26 @@ export interface UserScriptsAPI {
   unregister(filter?: { ids?: string[] }): Promise<void>;
 }
 export interface UserScriptMessageSender { userScriptWorldId?: string; }
+export interface UserScriptPort {
+  name: string;
+  sender?: UserScriptMessageSender;
+  onMessage: { addListener(listener: (message: unknown) => void): void };
+  onDisconnect: { addListener(listener: () => void): void };
+  postMessage(message: unknown): void;
+  disconnect(): void;
+}
 
 const LEGACY: Record<string, string> = {
   getValue: "GM_getValue", setValue: "GM_setValue", deleteValue: "GM_deleteValue",
-  listValues: "GM_listValues", openInTab: "GM_openInTab", notification: "GM_notification", xmlHttpRequest: "GM_xmlhttpRequest"
+  listValues: "GM_listValues", addValueChangeListener: "GM_addValueChangeListener",
+  removeValueChangeListener: "GM_removeValueChangeListener", openInTab: "GM_openInTab",
+  notification: "GM_notification", xmlHttpRequest: "GM_xmlhttpRequest"
 };
 const MODERN: Record<string, string> = {
   getValue: "GM.getValue", setValue: "GM.setValue", deleteValue: "GM.deleteValue",
-  listValues: "GM.listValues", openInTab: "GM.openInTab", notification: "GM.notification", xmlHttpRequest: "GM.xmlHttpRequest"
+  listValues: "GM.listValues", addValueChangeListener: "GM.addValueChangeListener",
+  removeValueChangeListener: "GM.removeValueChangeListener", openInTab: "GM.openInTab",
+  notification: "GM.notification", xmlHttpRequest: "GM.xmlHttpRequest"
 };
 export function worldIdFor(id: string): string {
   return "shim-" + id.replace(/[^a-zA-Z0-9-]/g, "-");
@@ -56,7 +68,8 @@ function apiBootstrap(script: UserScript, values: Record<string, unknown>, resou
     "const __shimResources = " + safeJson(resources) + ";",
     "const __shimHas = (key) => Object.prototype.hasOwnProperty.call(__shimValues, String(key));",
     "const __shimSend = (method, args) => browser.runtime.sendMessage({ __shim: true, method, args });",
-    "const __shimGM = {};"
+    "const __shimGM = {};",
+    "const __shimValueListeners = new Map(); let __shimListenerSequence = 1; let __shimContextId = \"\"; let __shimNotifyValueChange = () => {};"
   ];
   if (hasGrant(script.metadata, "GM_info")) lines.push("Object.defineProperty(globalThis, 'GM_info', { value: __shimInfo });");
   if (hasGrant(script.metadata, "GM_getResourceText", "GM.getResourceText")) {
@@ -77,9 +90,8 @@ function apiBootstrap(script: UserScript, values: Record<string, unknown>, resou
   }
   const hasValueListeners = hasGrant(script.metadata, LEGACY.addValueChangeListener!, MODERN.addValueChangeListener);
   if (hasValueListeners) {
-    lines.push("const __shimValueListeners = new Map(); let __shimListenerSequence = 1;");
-    lines.push("const __shimNotifyValueChange = (key, oldValue, newValue, remote) => { for (const [id, listener] of __shimValueListeners) { if (listener.key !== key) continue; try { listener.callback(key, oldValue, newValue, remote); } catch (error) { Promise.resolve().then(() => { throw error; }); } } };");
-    lines.push("const __shimContextId = (globalThis.crypto?.randomUUID?.() || ('ctx-' + Date.now() + '-' + Math.random().toString(36).slice(2)));");
+    lines.push("__shimNotifyValueChange = (key, oldValue, newValue, remote) => { for (const [id, listener] of __shimValueListeners) { if (listener.key !== key) continue; try { listener.callback(key, oldValue, newValue, remote); } catch (error) { Promise.resolve().then(() => { throw error; }); } } };");
+    lines.push("__shimContextId = (globalThis.crypto?.randomUUID?.() || ('ctx-' + Date.now() + '-' + Math.random().toString(36).slice(2)));");
     lines.push("const __shimValuePort = browser.runtime.connect({ name: 'shim-value-listeners' });");
     lines.push("__shimValuePort.postMessage({ __shim: true, type: 'register-value-context', contextId: __shimContextId });");
     lines.push("__shimValuePort.onMessage.addListener((message) => { if (!message || message.__shim !== true || message.type !== 'value-changed' || typeof message.key !== 'string') return; const key = message.key; const oldValue = message.oldValue; const newValue = message.deleted ? undefined : message.newValue; if (message.deleted) delete __shimValues[key]; else __shimValues[key] = newValue; __shimNotifyValueChange(key, oldValue, newValue, true); });");
@@ -87,15 +99,15 @@ function apiBootstrap(script: UserScript, values: Record<string, unknown>, resou
     lines.push("__shimGM.addValueChangeListener = globalThis.GM_addValueChangeListener;");
   }
   if (hasGrant(script.metadata, LEGACY.removeValueChangeListener!, MODERN.removeValueChangeListener)) {
-    lines.push("globalThis.GM_removeValueChangeListener = (id) => __shimValueListeners?.delete(Number(id)) ?? false;");
+    lines.push("globalThis.GM_removeValueChangeListener = (id) => __shimValueListeners.delete(Number(id));");
     lines.push("__shimGM.removeValueChangeListener = globalThis.GM_removeValueChangeListener;");
   }
   if (hasGrant(script.metadata, LEGACY.setValue!, MODERN.setValue)) {
-    lines.push("globalThis.GM_setValue = (key, value) => { const name = String(key); const had = __shimHas(name); const oldValue = __shimValues[name]; __shimValues[name] = value; if (!had || JSON.stringify(oldValue) !== JSON.stringify(value)) __shimNotifyValueChange?.(name, oldValue, value, false); void __shimSend('setValue', [name, value, typeof __shimContextId === 'string' ? __shimContextId : '']); };");
+    lines.push("globalThis.GM_setValue = (key, value) => { const name = String(key); const had = __shimHas(name); const oldValue = __shimValues[name]; __shimValues[name] = value; if (!had || JSON.stringify(oldValue) !== JSON.stringify(value)) __shimNotifyValueChange(name, oldValue, value, false); void __shimSend('setValue', [name, value, __shimContextId]); };");
     lines.push("__shimGM.setValue = (key, value) => { globalThis.GM_setValue(key, value); return Promise.resolve(); };");
   }
   if (hasGrant(script.metadata, LEGACY.deleteValue!, MODERN.deleteValue)) {
-    lines.push("globalThis.GM_deleteValue = (key) => { const name = String(key); const had = __shimHas(name); const oldValue = __shimValues[name]; delete __shimValues[name]; if (had) __shimNotifyValueChange?.(name, oldValue, undefined, false); void __shimSend('deleteValue', [name, typeof __shimContextId === 'string' ? __shimContextId : '']); };");
+    lines.push("globalThis.GM_deleteValue = (key) => { const name = String(key); const had = __shimHas(name); const oldValue = __shimValues[name]; delete __shimValues[name]; if (had) __shimNotifyValueChange(name, oldValue, undefined, false); void __shimSend('deleteValue', [name, __shimContextId]); };");
     lines.push("__shimGM.deleteValue = (key) => { globalThis.GM_deleteValue(key); return Promise.resolve(); };");
   }
   if (hasGrant(script.metadata, LEGACY.listValues!, MODERN.listValues)) {
