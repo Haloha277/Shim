@@ -226,14 +226,14 @@ browser.runtime.onMessage.addListener(async (message) => {
     makeScript("android-all-frames", "Android all frames", "run-at document-start", reportBody("all-frames")),
     makeScript("android-no-frames", "Android noframes", "run-at document-start\nnoframes", reportBody("no-frames")),
     makeScript("android-document-body", "Android document body", "run-at document-body", reportBody("document-body")),
-    makeScript("android-menu", "Android menu API", "run-at document-start\\ngrant GM_registerMenuCommand\\ngrant GM_unregisterMenuCommand", [
+    makeScript("android-menu", "Android menu API", "run-at document-start\ngrant GM_registerMenuCommand\ngrant GM_unregisterMenuCommand", [
       "globalThis.__shimMenuCommandRuns = 0;",
       "const __shimMenuId = GM_registerMenuCommand('Android menu command', () => {",
       "  globalThis.__shimMenuCommandRuns += 1;",
       "  void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: 'callback', count: globalThis.__shimMenuCommandRuns });",
       "  GM_unregisterMenuCommand(__shimMenuId);",
       "});"
-    ].join("\\n"))
+    ].join("\n"))
   ];
   received.length = 0;
   diagnostics.length = 0;
