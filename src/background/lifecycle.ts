@@ -81,7 +81,7 @@ export function attachSpaLifecycleListeners(
       const frameScriptKey = [details.tabId, frameId, script.id].join(":");
       if (lastUrlByFrameAndScript.get(frameScriptKey) === details.url) return;
       lastUrlByFrameAndScript.set(frameScriptKey, details.url);
-      const inFlightKey = frameScriptKey + ":" + details.url;
+      const inFlightKey = frameScriptKey + ":" + (details.documentId || "frame") + ":" + details.url;
       if (inFlight.has(inFlightKey)) return;
       inFlight.add(inFlightKey);
       try {
@@ -96,8 +96,15 @@ export function attachSpaLifecycleListeners(
           target, js: [{ code }], world: "USER_SCRIPT",
           worldId: worldIdFor(script.id), injectImmediately: true
         });
+        let injectionFailed = false;
         for (const result of results) {
-          if (result.error) console.warn("[Shim] SPA userscript injection failed:", script.metadata.name, result.error);
+          if (result.error) {
+            injectionFailed = true;
+            console.warn("[Shim] SPA userscript injection failed:", script.metadata.name, result.error);
+          }
+        }
+        if (injectionFailed && lastUrlByFrameAndScript.get(frameScriptKey) === details.url) {
+          lastUrlByFrameAndScript.delete(frameScriptKey);
         }
       } catch (error) {
         if (lastUrlByFrameAndScript.get(frameScriptKey) === details.url) {
