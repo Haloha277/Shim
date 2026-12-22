@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { parseMetadata } from "../src/shared/metadata";
 import { createRegistration, worldIdFor, wrapDocumentBody } from "../src/background/user-script-engine";
 import type { UserScript } from "../src/shared/types";
-import { attachSpaLifecycleListeners } from "../src/background/lifecycle";
+import { attachSpaLifecycleListeners, type NavigationDetails } from "../src/background/lifecycle";
 
 function makeScript(source: string): UserScript {
   return { id: "test-script-1", source, metadata: parseMetadata(source), enabled: true, createdAt: 1, updatedAt: 1 };
@@ -226,7 +226,7 @@ describe("SPA lifecycle navigation", () => {
       };
     };
     const navigation = {
-      onHistoryStateUpdated: listeners<any>(),
+      onHistoryStateUpdated: listeners<NavigationDetails>(),
       onReferenceFragmentUpdated: listeners<any>(),
       onCommitted: listeners<any>()
     };
