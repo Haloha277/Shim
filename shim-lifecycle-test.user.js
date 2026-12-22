@@ -1,3 +1,4 @@
+/* global window, document, location, console, MutationObserver */
 // ==UserScript==
 // @name         Shim Lifecycle & SPA Verification
 // @namespace    https://github.com/Haloha277/Shim
