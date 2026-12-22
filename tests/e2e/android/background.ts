@@ -27,6 +27,7 @@ let activeRegistrations: LifecycleRegistration[] = [];
 let detachLifecycle: (() => void) | undefined;
 const received: Array<AndroidE2EResult & { frameId: number }> = [];
 let resultsPageOpened = false;
+let lifecycleRestorePromise: Promise<void> | undefined;
 
 function makeScript(id: string, name: string, directives: string, body: string): UserScript {
   const source = [
@@ -73,6 +74,56 @@ function hasExpectedResults(): boolean {
     has("all-frames", (item) => item.frameId === 0 && item.href.includes("#shim-hash"));
 }
 
+async function restoreLifecycle(): Promise<void> {
+  if (!api) throw new Error("Firefox userScripts API is unavailable.");
+  if (lifecycleRestorePromise) return lifecycleRestorePromise;
+  lifecycleRestorePromise = (async () => {
+    const stored = await browser.storage.local.get(["androidE2eScripts", "androidE2eResults"]) as {
+      androidE2eScripts?: Array<{ id: string; source: string }>;
+      androidE2eResults?: Array<AndroidE2EResult & { frameId: number }>;
+    };
+    received.splice(0, received.length, ...(stored.androidE2eResults ?? []));
+    const definitions = stored.androidE2eScripts ?? [];
+    if (!definitions.length) return;
+    const next: LifecycleRegistration[] = [];
+    const registrations = [];
+    for (const definition of definitions) {
+      const script: UserScript = {
+        id: definition.id,
+        source: definition.source,
+        metadata: parseMetadata(definition.source),
+        enabled: true,
+        createdAt: 1,
+        updatedAt: 1
+      };
+      const registration = await createRegistration(script, {});
+      await api.configureWorld({ worldId: registration.worldId, messaging: true });
+      next.push({ script, registration });
+      registrations.push(registration);
+    }
+    const existingIds = new Set((await api.getScripts()).map((item) => item.id));
+    if (!registrations.every((item) => existingIds.has(item.id))) {
+      await api.unregister();
+      await api.register(registrations);
+    }
+    activeRegistrations = next;
+    detachLifecycle?.();
+    detachLifecycle = attachSpaLifecycleListeners(
+      browser.webNavigation as unknown as Parameters<typeof attachSpaLifecycleListeners>[0],
+      browser.tabs as unknown as Parameters<typeof attachSpaLifecycleListeners>[1],
+      () => api,
+      () => activeRegistrations
+    );
+    if (!resultsPageOpened && hasExpectedResults()) {
+      resultsPageOpened = true;
+      void browser.tabs.create({ url: browser.runtime.getURL("results.html") });
+    }
+  })().finally(() => {
+    lifecycleRestorePromise = undefined;
+  });
+  return lifecycleRestorePromise;
+}
+
 runtime.onUserScriptMessage?.addListener((message, sender) => {
   if (!message || typeof message !== "object") return;
   const result = message as Partial<AndroidE2EResult>;
@@ -93,30 +144,18 @@ browser.runtime.onMessage.addListener(async (message) => {
   if (!message || typeof message !== "object" ||
       (message as { type?: string }).type !== "SHIM_ANDROID_E2E_START") return undefined;
   if (!api) throw new Error("Firefox userScripts API is unavailable.");
-  if (detachLifecycle) detachLifecycle();
   const definitions = [
     makeScript("android-all-frames", "Android all frames", "run-at document-start", reportBody("all-frames")),
-    makeScript("android-no-frames", "Android noframes", "run-at document-start\nnoframes", reportBody("no-frames")),
+    makeScript("android-no-frames", "Android noframes", "run-at document-start\\nnoframes", reportBody("no-frames")),
     makeScript("android-document-body", "Android document body", "run-at document-body", reportBody("document-body"))
   ];
-  activeRegistrations = [];
-  const registrations = [];
-  for (const script of definitions) {
-    const registration = await createRegistration(script, {});
-    await api.configureWorld({ worldId: registration.worldId, messaging: true });
-    activeRegistrations.push({ script, registration });
-    registrations.push(registration);
-  }
-  await api.unregister();
-  await api.register(registrations);
   received.length = 0;
-  await browser.storage.local.set({ androidE2eResults: [] });
-  detachLifecycle = attachSpaLifecycleListeners(
-    browser.webNavigation as unknown as Parameters<typeof attachSpaLifecycleListeners>[0],
-    browser.tabs as unknown as Parameters<typeof attachSpaLifecycleListeners>[1],
-    () => api,
-    () => activeRegistrations
-  );
+  resultsPageOpened = false;
+  await browser.storage.local.set({
+    androidE2eResults: [],
+    androidE2eScripts: definitions.map((script) => ({ id: script.id, source: script.source }))
+  });
+  await restoreLifecycle();
   await browser.tabs.create({ url: "http://10.0.2.2:8765/lifecycle.html" });
   return { ok: true };
 });
@@ -124,5 +163,6 @@ browser.runtime.onMessage.addListener(async (message) => {
 const openRunnerPage = (): void => {
   void browser.tabs.create({ url: browser.runtime.getURL("popup.html") });
 };
+void restoreLifecycle().catch((error: unknown) => console.error("[SHIM_ANDROID_E2E] Restore failed:", error));
 browser.runtime.onInstalled.addListener(openRunnerPage);
 browser.runtime.onStartup.addListener(openRunnerPage);
