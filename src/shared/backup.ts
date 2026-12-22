@@ -39,6 +39,9 @@ function toBase64(bytes: Uint8Array): string {
   }
   return btoa(binary);
 }
+function asArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  return bytes.slice().buffer as ArrayBuffer;
+}
 function fromBase64(value: string, maxBytes: number): Uint8Array {
   if (!/^[A-Za-z0-9+/]*={0,2}$/.test(value) || value.length > Math.ceil(maxBytes * 4 / 3) + 8) {
     throw new Error("Backup contains invalid encoded data.");
@@ -51,7 +54,7 @@ async function deriveKey(password: string, salt: Uint8Array, iterations: number)
   if (password.length < 12 || password.length > 256) throw new Error("Use a backup password between 12 and 256 characters.");
   const material = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveKey"]);
   return crypto.subtle.deriveKey(
-    { name: "PBKDF2", hash: "SHA-256", salt, iterations },
+    { name: "PBKDF2", hash: "SHA-256", salt: asArrayBuffer(salt), iterations },
     material,
     { name: "AES-GCM", length: 256 },
     false,
@@ -156,9 +159,9 @@ export async function decryptBackup(serialized: string, password: string): Promi
   try {
     const key = await deriveKey(password, salt, envelope.iterations);
     const plaintext = await crypto.subtle.decrypt(
-      { name: "AES-GCM", iv, additionalData: encoder.encode(BACKUP_FORMAT + ":" + BACKUP_VERSION) },
+      { name: "AES-GCM", iv: asArrayBuffer(iv), additionalData: encoder.encode(BACKUP_FORMAT + ":" + BACKUP_VERSION) },
       key,
-      ciphertext
+      asArrayBuffer(ciphertext)
     );
     const payload = validatePayload(JSON.parse(decoder.decode(plaintext)) as unknown);
     return { scripts: payload.scripts, values: payload.values, exportedAt: payload.exportedAt };
