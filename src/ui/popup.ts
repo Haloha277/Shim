@@ -4,9 +4,9 @@ type SiteState = { scripts: SiteScript[]; menuCommands: MenuCommand[] };
 type PermissionsApi = { contains(details: { permissions?: string[]; origins?: string[] }): Promise<boolean>; request(details: { permissions?: string[]; origins?: string[] }): Promise<boolean> };
 const permissions = browser.permissions as unknown as PermissionsApi;
 const $ = <T extends HTMLElement>(selector: string): T => { const node = document.querySelector<T>(selector); if (!node) throw new Error("Missing popup element: " + selector); return node; };
-const scriptsRoot = $("#site-scripts"), commandsRoot = $("#menu-commands"), status = $("#popup-status"), siteLabel = $("#site-label"), scriptCount = $("#script-count"), commandCount = $("#command-count");
+const scriptsRoot = $("#site-scripts"), commandsRoot = $("#menu-commands"), statusElement = $("#popup-status"), siteLabel = $("#site-label"), scriptCount = $("#script-count"), commandCount = $("#command-count");
 let activeTabId: number | undefined, activeHref = "";
-function showStatus(message: string, error = false): void { status.textContent = message; status.className = error ? "popup-status error" : "popup-status"; status.hidden = false; }
+function showStatus(message: string, error = false): void { statusElement.textContent = message; statusElement.className = error ? "popup-status error" : "popup-status"; statusElement.hidden = false; }
 function makeMessage(message: string): HTMLElement { const p = document.createElement("p"); p.className = "popup-muted"; p.textContent = message; return p; }
 async function loadSiteState(): Promise<void> {
   const tab = (await browser.tabs.query({ active: true, currentWindow: true }))[0]; activeTabId = tab?.id; activeHref = tab?.url || "";
