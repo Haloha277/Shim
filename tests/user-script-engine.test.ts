@@ -137,8 +137,9 @@ describe("Firefox userscript registration", () => {
     const item = makeScript("// ==UserScript==\n// @name Early abort\n// @match https://example.com/*\n// @grant GM_xmlhttpRequest\n// ==/UserScript==\nGM_xmlhttpRequest({ url: 'https://example.com' });");
     const registration = await createRegistration(item, {});
     const code = registration.js[0]?.code ?? "";
-    expect(code).toContain("let __shimAborted = false");
+    expect(code).toContain("let __shimAborted = false; let __shimDispatched = false");
     expect(code).toContain("if (__shimAborted) throw new Error('The request was aborted.')");
+    expect(code).toContain("if (__shimDispatched) void __shimSend('abortRequest', [id])");
     expect(code).toContain("if (__shimSettled || __shimAborted) return");
     expect(() => new Function(code)).not.toThrow();
   });

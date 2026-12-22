@@ -23,6 +23,7 @@ let messageListenerRegistered = false;
 let userScriptConnectListenerRegistered = false;
 const valueListenerPorts = new Map<UserScriptPort, { scriptId: string; contextId: string }>();
 const activeRequests = new Map<string, AbortController>();
+const cancelledRequests = new Set<string>();
 const activeDownloads = new Map<string, { downloadId: number; scriptId: string; worldId: string; requestId: string }>();
 const downloadEventPorts = new Map<UserScriptPort, { scriptId: string; worldId: string }>();
 const networkEventPorts = new Map<UserScriptPort, { scriptId: string; worldId: string }>();
@@ -199,8 +200,9 @@ async function performXmlHttpRequest(
 ): Promise<unknown> {
   if (typeof details.url !== "string" || details.url.length > 8192) throw new Error("GM_xmlhttpRequest requires a valid URL.");
   let currentUrl = new URL(details.url);
-  const controller = new AbortController();
   const requestKey = worldId + ":" + requestId;
+  if (cancelledRequests.delete(requestKey)) throw new Error("The request was aborted.");
+  const controller = new AbortController();
   activeRequests.set(requestKey, controller);
   emitNetworkEvent(worldId, requestId, { type: "request-state", readyState: 1 });
   const method = String(details.method || "GET").toUpperCase();
@@ -452,9 +454,15 @@ async function onUserScriptMessage(message: unknown, sender: UserScriptMessageSe
     }
     case "abortRequest": {
       if (typeof first !== "string") return false;
-      const controller = activeRequests.get(sender.userScriptWorldId + ":" + first);
+      const requestKey = sender.userScriptWorldId + ":" + first;
+      const controller = activeRequests.get(requestKey);
       if (controller) { controller.abort("abort"); return true; }
-      return false;
+      if (cancelledRequests.size >= 256) {
+        const oldest = cancelledRequests.values().next().value;
+        if (typeof oldest === "string") cancelledRequests.delete(oldest);
+      }
+      cancelledRequests.add(requestKey);
+      return true;
     }
     case "notification": {
       const details = first && typeof first === "object"
