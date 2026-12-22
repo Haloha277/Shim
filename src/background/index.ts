@@ -23,8 +23,9 @@ let messageListenerRegistered = false;
 let userScriptConnectListenerRegistered = false;
 const valueListenerPorts = new Map<UserScriptPort, { scriptId: string; contextId: string }>();
 const activeRequests = new Map<string, AbortController>();
-const activeDownloads = new Map<string, number>();
-type ShimDownloadsApi = { download(options: { url: string; filename?: string; saveAs?: boolean; conflictAction?: "uniquify" | "overwrite" | "prompt"; method?: string; headers?: Array<{ name: string; value: string }> }): Promise<number>; cancel(id: number): Promise<void> };
+const activeDownloads = new Map<string, { downloadId: number; scriptId: string; worldId: string; requestId: string }>();
+const downloadEventPorts = new Map<UserScriptPort, { scriptId: string; worldId: string }>();
+type ShimDownloadsApi = { download(options: { url: string; filename?: string; saveAs?: boolean; conflictAction?: "uniquify" | "overwrite" | "prompt"; method?: string; body?: string; headers?: Array<{ name: string; value: string }> }): Promise<number>; cancel(id: number): Promise<void>; onChanged?: { addListener(listener: (delta: { id: number; state?: { current: string }; error?: { current: string } }) => void): void } };
 const downloadsApi = (browser as unknown as { downloads?: ShimDownloadsApi }).downloads;
 
 async function hasPermission(): Promise<boolean> {
@@ -94,8 +95,29 @@ function broadcastValueChange(
 
 function onUserScriptConnect(port: UserScriptPort): void {
   const worldId = port.sender?.userScriptWorldId;
-  if (!worldId || port.name !== "shim-value-listeners") {
+  if (!worldId || (port.name !== "shim-value-listeners" && port.name !== "shim-download-events")) {
     try { port.disconnect(); } catch { /* Port already closed. */ }
+    return;
+  }
+  if (port.name === "shim-download-events") {
+    port.onMessage.addListener((message) => {
+      if (!message || typeof message !== "object") return;
+      const payload = message as { __shim?: boolean; type?: string };
+      if (payload.__shim !== true || payload.type !== "register-download-context") return;
+      void listScripts().then(async (scripts) => {
+        const script = scripts.find((item) => item.enabled && worldIdFor(item.id) === worldId);
+        if (!script || !isGrantAllowed(script, "download") ||
+            !(await permissions.contains({ permissions: ["downloads"] }))) {
+          try { port.disconnect(); } catch { /* Port already closed. */ }
+          return;
+        }
+        downloadEventPorts.set(port, { scriptId: script.id, worldId });
+      }).catch((error: unknown) => {
+        console.error("[Shim] Could not register a download event port:", error);
+        try { port.disconnect(); } catch { /* Port already closed. */ }
+      });
+    });
+    port.onDisconnect.addListener(() => downloadEventPorts.delete(port));
     return;
   }
   const onPortMessage = (message: unknown): void => {
@@ -119,6 +141,25 @@ function onUserScriptConnect(port: UserScriptPort): void {
   port.onMessage.addListener(onPortMessage);
   port.onDisconnect.addListener(() => valueListenerPorts.delete(port));
 }
+
+function finishDownload(downloadId: number, state: "complete" | "interrupted", error?: string): void {
+  for (const [key, item] of activeDownloads) {
+    if (item.downloadId !== downloadId) continue;
+    const message = state === "complete"
+      ? { __shim: true, type: "download-complete", requestId: item.requestId, downloadId }
+      : { __shim: true, type: "download-error", requestId: item.requestId, downloadId, error: error || "Download interrupted." };
+    for (const [port, context] of downloadEventPorts) {
+      if (context.scriptId !== item.scriptId || context.worldId !== item.worldId) continue;
+      try { port.postMessage(message); } catch { downloadEventPorts.delete(port); }
+    }
+    activeDownloads.delete(key);
+  }
+}
+
+downloadsApi?.onChanged?.addListener((delta) => {
+  const state = delta.state?.current;
+  if (state === "complete" || state === "interrupted") finishDownload(delta.id, state, delta.error?.current);
+});
 
 async function performXmlHttpRequest(
   script: UserScript,
@@ -264,15 +305,20 @@ async function startDownload(
   if (headers.length > 30) throw new Error("Too many download headers.");
   const method = typeof details.method === "string" ? details.method.toUpperCase() : "GET";
   if (!["GET", "POST"].includes(method)) throw new Error("GM_download supports GET and POST only.");
+  const body = details.data === undefined ? undefined : details.data;
+  if (body !== undefined && (typeof body !== "string" || body.length > 1_000_000 || method !== "POST")) {
+    throw new Error("GM_download data must be a string up to 1 MB and requires POST.");
+  }
   const downloadId = await downloadsApi.download({
     url: url.href,
     ...(rawName ? { filename: rawName } : {}),
     saveAs: details.saveAs === true,
     conflictAction: conflict === "overwrite" || conflict === "prompt" ? conflict : "uniquify",
     method,
+    ...(typeof body === "string" ? { body } : {}),
     ...(headers.length ? { headers } : {})
   });
-  activeDownloads.set(worldId + ":" + requestId, downloadId);
+  activeDownloads.set(worldId + ":" + requestId, { downloadId, scriptId: script.id, worldId, requestId });
   return downloadId;
 }
 
@@ -321,10 +367,10 @@ async function onUserScriptMessage(message: unknown, sender: UserScriptMessageSe
     case "abortDownload": {
       if (typeof first !== "string") return false;
       const key = sender.userScriptWorldId + ":" + first;
-      const downloadId = activeDownloads.get(key);
-      if (downloadId === undefined || !downloadsApi) return false;
-      activeDownloads.delete(key);
-      await downloadsApi.cancel(downloadId);
+      const download = activeDownloads.get(key);
+      if (!download || !downloadsApi) return false;
+      await downloadsApi.cancel(download.downloadId);
+      finishDownload(download.downloadId, "interrupted", "Download aborted.");
       return true;
     }
     case "openInTab": {

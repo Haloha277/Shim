@@ -62,6 +62,8 @@ describe("Firefox userscript registration", () => {
     const code = registration.js[0]?.code ?? "";
     expect(code).toContain("GM_download");
     expect(code).toContain("__shimSend('download'");
+    expect(code).toContain("shim-download-events");
+    expect(code).toContain("download-complete");
     expect(() => new Function(code)).not.toThrow();
   });
   it("does not expose GM_download without a grant", async () => {

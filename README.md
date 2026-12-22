@@ -36,7 +36,7 @@ The listed GM APIs are an initial compatibility layer and still require real-wor
 - `tests`: metadata, matching, and registration tests.
 - `.github/workflows/ci.yml`: automated verification and Firefox package artifact.
 
-- `GM_download` / `GM.download` support for HTTP(S) URLs, with per-script `@connect` enforcement, safe filenames, abort support, and an optional Firefox Downloads permission.
+- `GM_download` / `GM.download` support for HTTP(S) URLs, with per-script `@connect` enforcement, safe filenames, abort support, completion/error callbacks, and an optional Firefox Downloads permission.
 
 ## Security model
 
