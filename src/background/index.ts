@@ -260,7 +260,15 @@ async function performXmlHttpRequest(
       }
     }
     if (!response || response.type === "opaqueredirect") throw new Error("The server returned an unreadable redirect.");
-    emitNetworkEvent(worldId, requestId, { type: "request-state", readyState: 2 });
+    const responseHeaders: string[] = [];
+    response.headers.forEach((value, name) => responseHeaders.push(name + ": " + value));
+    const responseEvent = {
+      status: response.status,
+      statusText: response.statusText,
+      finalUrl: currentUrl.href,
+      responseHeaders: responseHeaders.join("\\r\\n")
+    };
+    emitNetworkEvent(worldId, requestId, { type: "request-state", readyState: 2, ...responseEvent });
     const contentLength = Number(response.headers.get("content-length"));
     const lengthComputable = Number.isFinite(contentLength) && contentLength >= 0;
     const reader = response.body?.getReader();
@@ -276,7 +284,7 @@ async function performXmlHttpRequest(
           throw new Error("Response exceeded the 5 MB safety limit.");
         }
         chunks.push(value);
-        emitNetworkEvent(worldId, requestId, { type: "request-state", readyState: 3 });
+        emitNetworkEvent(worldId, requestId, { type: "request-state", readyState: 3, ...responseEvent });
         emitNetworkEvent(worldId, requestId, { type: "progress", loaded: total, ...(lengthComputable ? { total: contentLength } : {}), lengthComputable });
       }
     }

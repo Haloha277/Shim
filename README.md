@@ -18,9 +18,8 @@ Implemented:
 - Typecheck, lint, unit tests, Firefox build, web-ext lint, and package CI.
 
 Not yet at Tampermonkey parity:
-- Complete legacy/modern GM API compatibility and exact synchronous legacy behavior.
+- Complete compatibility semantics across legacy and modern GM APIs, including exact synchronous legacy behavior; value-change listeners are implemented but still need broader real-world testing.
 - Full `GM_xmlhttpRequest` compatibility (upload progress, response streaming, complete callback semantics) and real Firefox integration tests.
-- Complete compatibility semantics across the legacy and modern GM APIs; value-change listeners are implemented, but still need broader real-world compatibility testing.
 - Cloud sync.
 - Advanced editor with syntax highlighting, tabs, and metadata editor.
 - Per-site menu, logs, diagnostics, and Firefox Android integration tests.

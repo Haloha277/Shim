@@ -125,6 +125,9 @@ describe("Firefox userscript registration", () => {
     expect(code).toContain("call('onloadstart'");
     expect(code).toContain("call('onloadend'");
     expect(code).toContain("call('readystatechange', event)");
+    expect(code).toContain("message.status");
+    expect(code).toContain("message.responseHeaders");
+    expect(code).toContain("callback failed: onreadystatechange");
     expect(code).toContain("call('timeout', event)");
     expect(code).toContain("call('abort', event)");
     expect(code).toContain("call('error', event)");
