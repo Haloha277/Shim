@@ -2,14 +2,14 @@
 
 Shim is a Firefox-first userscript manager. The project aims for broad compatibility with established userscript managers while maintaining an independent implementation, UI, and security model.
 
-## Current status — 0.4.0
+## Current status — 0.5.0
 
 The extension now has a Firefox userscript execution foundation with per-script site access prompts. It uses Firefox's dedicated Manifest V3 `userScripts` API, not string evaluation in a regular extension content script. Scripts are registered in isolated `USER_SCRIPT` worlds with a distinct world per script. Execution is gated by Firefox's optional `userScripts` permission, requested from a user action.
 
 Implemented:
 - Userscript metadata parsing and URL matching.
 - Local script storage and per-script GM value storage.
-- Dashboard CRUD, import from URL/file, search, enable/disable, and export.
+- Dashboard CRUD, import from URL/file, search, enable/disable, export, and encrypted backup/restore.
 - Firefox `userScripts` registration and synchronization.
 - Optional per-site host permissions requested when a user enables a script; the extension no longer asks for all-site access at installation.
 - Isolated per-script execution worlds and a grant-checked message bridge.
@@ -20,7 +20,7 @@ Not yet at Tampermonkey parity:
 - `GM_download`, `GM_getResourceText/URL`, and `@require` with integrity checks.
 - Full `GM_xmlhttpRequest` compatibility (binary response types, upload progress, response streaming, and complete callback semantics) and real Firefox integration tests.
 - Full GM API compatibility, including value-change listeners and exact synchronous legacy behavior.
-- Update engine, update review/diff, encrypted backup/restore, sync.
+- Update engine and update review/diff; cloud sync.
 - Advanced editor with syntax highlighting, tabs, and metadata editor.
 - Per-site menu, logs, diagnostics, and Firefox Android integration tests.
 
@@ -75,7 +75,7 @@ npm run package:firefox
 - [ ] Full GM API compatibility and permission-specific capabilities
 - [ ] `@require`, `@resource`, and integrity verification
 - [ ] Update engine and safe update review
-- [ ] Encrypted backup and restore
+- [x] Encrypted backup and restore (AES-256-GCM with PBKDF2-SHA256; restored scripts disabled by default)
 - [ ] Advanced editor, syntax highlighting, and tabs
 - [ ] Per-site menu, logs, and diagnostics
 - [ ] Firefox Android UI and integration testing

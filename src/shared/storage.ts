@@ -37,3 +37,22 @@ export async function deleteScriptValue(id: string, key: string): Promise<void> 
   delete values[key];
   await browser.storage.local.set({ [GM_PREFIX + id]: values });
 }
+
+export async function getAllScriptValues(scripts: UserScript[]): Promise<Record<string, Record<string, unknown>>> {
+  const entries = await Promise.all(scripts.map(async (script) => [script.id, await getScriptValues(script.id)] as const));
+  return Object.fromEntries(entries);
+}
+
+export async function replaceAllScripts(
+  scripts: UserScript[],
+  values: Record<string, Record<string, unknown>>
+): Promise<void> {
+  const current = await browser.storage.local.get(null);
+  const oldValueKeys = Object.keys(current).filter((key) => key.startsWith(GM_PREFIX));
+  if (oldValueKeys.length) await browser.storage.local.remove(oldValueKeys);
+  const next: Record<string, unknown> = { [KEY]: scripts };
+  for (const [id, scriptValues] of Object.entries(values)) {
+    if (scripts.some((script) => script.id === id)) next[GM_PREFIX + id] = scriptValues;
+  }
+  await browser.storage.local.set(next);
+}

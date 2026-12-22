@@ -1,6 +1,7 @@
 import { parseMetadata } from "../shared/metadata";
 import { hostPatternsForMetadata } from "../shared/permissions";
-import { deleteScript, listScripts, saveScript } from "../shared/storage";
+import { decryptBackup, encryptBackup } from "../shared/backup";
+import { deleteScript, getAllScriptValues, listScripts, replaceAllScripts, saveScript } from "../shared/storage";
 import type { UserScript } from "../shared/types";
 
 type ShimPermissions = {
@@ -201,6 +202,42 @@ $("#url-form").addEventListener("submit", async (event) => {
 $("#export-all").addEventListener("click", () => {
   const payload = JSON.stringify({ format: "shim-script-export", version: 1, exportedAt: new Date().toISOString(), scripts: currentScripts }, null, 2);
   downloadText("shim-scripts-backup.json", payload); notify("Exported " + currentScripts.length + " script(s).");
+});
+
+$("#encrypted-backup").addEventListener("click", async () => {
+  const password = window.prompt("Set a backup password (at least 12 characters). Do not reuse an important account password.");
+  if (password === null) return;
+  const confirmation = window.prompt("Enter the backup password again to confirm.");
+  if (confirmation === null) return;
+  if (password !== confirmation) { notify("The passwords do not match.", "error"); return; }
+  try {
+    const values = await getAllScriptValues(currentScripts);
+    const encrypted = await encryptBackup(currentScripts, values, password);
+    downloadText("shim-encrypted-backup.json", encrypted);
+    notify("Encrypted backup created. Keep the password safe; Shim cannot recover it.");
+  } catch (error) {
+    notify(error instanceof Error ? error.message : "Could not create encrypted backup.", "error");
+  }
+});
+$("#restore-backup").addEventListener("click", () => $("#backup-picker").click());
+$("#backup-picker").addEventListener("change", async (event) => {
+  const input = event.currentTarget as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+  try {
+    if (file.size > 52 * 1024 * 1024) throw new Error("Backup file is too large.");
+    const password = window.prompt("Enter the password for this encrypted Shim backup.");
+    if (password === null) return;
+    const restored = await decryptBackup(await file.text(), password);
+    if (!window.confirm("Restore " + restored.scripts.length + " script(s) and their stored values? Current scripts and values will be replaced. Restored scripts will all remain disabled until you enable them.")) return;
+    await replaceAllScripts(restored.scripts, restored.values);
+    await refresh();
+    notify("Backup restored. Scripts are disabled until you review and enable them.");
+  } catch (error) {
+    notify(error instanceof Error ? error.message : "Could not restore this backup.", "error");
+  } finally {
+    input.value = "";
+  }
 });
 searchInput.addEventListener("input", renderList);
 permissionsApi.onAdded.addListener((details) => { if (details.permissions.includes("userScripts")) void refreshExecutionPermission(); });
