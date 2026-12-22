@@ -57,6 +57,7 @@ def tap_matching(root, predicate):
 deadline = time.time() + 120
 button_tapped = False
 allow_taps = 0
+advanced_permission_tapped = False
 last_dump = None
 while time.time() < deadline:
     root = dump_ui()
@@ -67,6 +68,13 @@ while time.time() < deadline:
             print("Tapped Android lifecycle harness start button.")
         else:
             tap_matching(root, lambda text, desc: any(word in (text + " " + desc).lower() for word in ["ok", "okay", "start browsing", "skip", "continue", "not now", "no thanks", "start using firefox"]))
+    elif not advanced_permission_tapped:
+        advanced_permission_tapped = tap_matching(
+            root,
+            lambda text, desc: "allow unverified third-party scripts to access your data" in (text + " " + desc).lower()
+        )
+        if advanced_permission_tapped:
+            print("Enabled Firefox userScripts permission in the add-on confirmation screen.")
     elif allow_taps < 5:
         tapped = tap_matching(root, lambda text, desc: (text + " " + desc).strip().lower() in {"allow", "allow access", "grant", "allow all"})
         if tapped:
