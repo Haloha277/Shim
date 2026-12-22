@@ -22,7 +22,9 @@ type AndroidRuntime = typeof browser.runtime & {
   };
 };
 const runtime = browser.runtime as AndroidRuntime;
-function getApi(): AndroidUserScriptsAPI | undefined {\n  return (browser as unknown as { userScripts?: AndroidUserScriptsAPI }).userScripts;\n}
+function getApi(): AndroidUserScriptsAPI | undefined {
+  return (browser as unknown as { userScripts?: AndroidUserScriptsAPI }).userScripts;
+}
 let activeRegistrations: LifecycleRegistration[] = [];
 let detachLifecycle: (() => void) | undefined;
 const received: Array<AndroidE2EResult & { frameId: number }> = [];
@@ -75,7 +77,8 @@ function hasExpectedResults(): boolean {
 }
 
 async function restoreLifecycle(): Promise<void> {
-  const currentApi = getApi();\n  if (!currentApi) throw new Error("Firefox userScripts API is unavailable.");
+  const currentApi = getApi();
+  if (!currentApi) throw new Error("Firefox userScripts API is unavailable.");
   if (lifecycleRestorePromise) return lifecycleRestorePromise;
   lifecycleRestorePromise = (async () => {
     const stored = await browser.storage.local.get(["androidE2eScripts", "androidE2eResults"]) as {
@@ -103,8 +106,8 @@ async function restoreLifecycle(): Promise<void> {
     }
     const existingIds = new Set((await currentApi.getScripts()).map((item) => item.id));
     if (!registrations.every((item) => existingIds.has(item.id))) {
-      await api.unregister();
-      await api.register(registrations);
+      await currentApi.unregister();
+      await currentApi.register(registrations);
     }
     activeRegistrations = next;
     detachLifecycle?.();
