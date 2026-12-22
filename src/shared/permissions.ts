@@ -34,6 +34,14 @@ export function isConnectAllowed(metadata: UserScriptMetadata, target: string): 
  * cannot safely be reduced to a finite origin list.
  */
 export function hostPatternsForMetadata(metadata: UserScriptMetadata): string[] {
-  if (metadata.include.length > 0 || metadata.match.length === 0) return ["<all_urls>"];
-  return [...new Set(metadata.match)];
+  if (metadata.include.length > 0 || metadata.match.length === 0 || metadata.connects.includes("*")) {
+    return ["<all_urls>"];
+  }
+  const patterns = [...metadata.match];
+  for (const entry of metadata.connects) {
+    const host = entry.trim().toLowerCase();
+    if (!host || host === "self") continue;
+    patterns.push(host.startsWith("*.") ? `*://${host}/*` : `*://${host}/*`);
+  }
+  return [...new Set(patterns)];
 }

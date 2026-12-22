@@ -1,6 +1,7 @@
 import { parseMetadata } from "../shared/metadata";
 import { hostPatternsForMetadata } from "../shared/permissions";
 import { decryptBackup, encryptBackup } from "../shared/backup";
+import { inspectUpdate } from "../shared/update";
 import { deleteScript, getAllScriptValues, listScripts, replaceAllScripts, saveScript } from "../shared/storage";
 import type { UserScript } from "../shared/types";
 
@@ -239,6 +240,106 @@ $("#backup-picker").addEventListener("change", async (event) => {
     input.value = "";
   }
 });
+async function readLimitedText(response: Response, maxBytes: number): Promise<string> {
+  const declared = Number(response.headers.get("content-length") || 0);
+  if (declared > maxBytes) throw new Error("The remote script exceeds the 2 MB safety limit.");
+  if (!response.body) {
+    const text = await response.text();
+    if (new TextEncoder().encode(text).byteLength > maxBytes) throw new Error("The remote script exceeds the 2 MB safety limit.");
+    return text;
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let total = 0;
+  let output = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new Error("The remote script exceeds the 2 MB safety limit.");
+    }
+    output += decoder.decode(value, { stream: true });
+  }
+  return output + decoder.decode();
+}
+
+function previewDiff(oldSource: string, newSource: string): string {
+  const oldLines = oldSource.split(/\r?\n/);
+  const newLines = newSource.split(/\r?\n/);
+  let start = 0;
+  while (start < oldLines.length && start < newLines.length && oldLines[start] === newLines[start]) start++;
+  let oldEnd = oldLines.length - 1;
+  let newEnd = newLines.length - 1;
+  while (oldEnd >= start && newEnd >= start && oldLines[oldEnd] === newLines[newEnd]) { oldEnd--; newEnd--; }
+  const removed = oldLines.slice(start, oldEnd + 1).slice(0, 8).map((line) => "- " + line);
+  const added = newLines.slice(start, newEnd + 1).slice(0, 8).map((line) => "+ " + line);
+  const result = [...removed, ...added].join("\n");
+  return (result || "No visible source changes.") .slice(0, 1600);
+}
+
+async function checkForUpdates(): Promise<void> {
+  const button = $<HTMLButtonElement>("#check-updates");
+  button.disabled = true;
+  button.textContent = "Checking…";
+  let checked = 0;
+  let updated = 0;
+  let available = 0;
+  const failures: string[] = [];
+  try {
+    for (const script of currentScripts) {
+      const updateAddress = script.metadata.downloadURL || script.metadata.updateURL;
+      if (!updateAddress) continue;
+      checked++;
+      try {
+        const url = new URL(updateAddress);
+        if (url.protocol !== "https:" || url.username || url.password) {
+          throw new Error("Update URLs must use HTTPS and cannot contain embedded credentials.");
+        }
+        const originPermission = url.origin + "/*";
+        if (!(await permissionsApi.contains({ origins: [originPermission] }))) {
+          const granted = await permissionsApi.request({ origins: [originPermission] });
+          if (!granted) throw new Error("Site permission was not granted.");
+        }
+        const response = await fetch(url.href, {
+          credentials: "omit", redirect: "error", cache: "no-store",
+          referrerPolicy: "no-referrer"
+        });
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        const source = await readLimitedText(response, 2_000_000);
+        const candidate = inspectUpdate(script, source);
+        if (!candidate.isNewer) continue;
+        available++;
+        const requestedOrigins = hostPatternsForMetadata(candidate.metadata);
+        if (script.enabled && !(await permissionsApi.contains({ origins: requestedOrigins }))) {
+          const granted = await permissionsApi.request({ origins: requestedOrigins });
+          if (!granted) throw new Error("New site permissions were not granted; update skipped.");
+        }
+        const approved = window.confirm(
+          "Update " + script.metadata.name + " from v" + script.metadata.version + " to v" + candidate.metadata.version + "?\n\n" +
+          "Source preview (first changed lines):\n" + previewDiff(script.source, source)
+        );
+        if (!approved) continue;
+        await saveScript({
+          ...script, source, metadata: candidate.metadata, updatedAt: Date.now()
+        });
+        updated++;
+      } catch (error) {
+        failures.push(script.metadata.name + ": " + (error instanceof Error ? error.message : "Update check failed."));
+      }
+    }
+    await refresh();
+    const summary = "Checked " + checked + " script(s); " + available + " update(s) found; " + updated + " installed." +
+      (failures.length ? " " + failures.length + " check(s) failed: " + failures.slice(0, 3).join(" | ") : "");
+    notify(summary, failures.length ? "error" : "success");
+  } finally {
+    button.disabled = false;
+    button.textContent = "Check updates";
+  }
+}
+$("#check-updates").addEventListener("click", () => void checkForUpdates());
+
 searchInput.addEventListener("input", renderList);
 permissionsApi.onAdded.addListener((details) => { if (details.permissions.includes("userScripts")) void refreshExecutionPermission(); });
 permissionsApi.onRemoved.addListener((details) => {
