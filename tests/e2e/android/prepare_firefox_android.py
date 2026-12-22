@@ -89,7 +89,8 @@ def handle_first_run():
             continue
         tapped = False
         for phrase in (
-            "CANCEL", "Start browsing", "Start using Firefox", "Skip", "Continue",
+            "DON’T ALLOW", "Don't allow", "ALLOW", "CANCEL",
+            "Start browsing", "Start using Firefox", "Skip", "Continue",
             "Not now", "No thanks", "Got it", "Accept and continue"
         ):
             nodes = matching_nodes(root, phrase)
