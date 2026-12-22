@@ -248,15 +248,30 @@ async function performXmlHttpRequest(
     let offset = 0;
     for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
     const responseText = new TextDecoder().decode(bytes);
+    const responseType = typeof details.responseType === "string" ? details.responseType : "text";
+    if (!["text", "json", "arraybuffer", "blob"].includes(responseType)) {
+      throw new Error("Unsupported responseType. Use text, json, arraybuffer, or blob.");
+    }
     let responseValue: unknown = responseText;
-    if (details.responseType === "json") {
+    if (responseType === "json") {
       try { responseValue = JSON.parse(responseText) as unknown; } catch { responseValue = null; }
+    } else if (responseType === "arraybuffer" || responseType === "blob") {
+      let binary = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      }
+      responseValue = {
+        __shimBinary: responseType,
+        data: btoa(binary),
+        ...(responseType === "blob" ? { type: response.headers.get("content-type") || "application/octet-stream" } : {})
+      };
     }
     const responseHeaders: string[] = [];
     response.headers.forEach((value, name) => responseHeaders.push(name + ": " + value));
     return {
       readyState: 4, status: response.status, statusText: response.statusText,
-      finalUrl: currentUrl.href, responseText, response: responseValue,
+      finalUrl: currentUrl.href, responseText: responseType === "arraybuffer" || responseType === "blob" ? null : responseText,
+      response: responseValue,
       responseHeaders: responseHeaders.join("\r\n")
     };
   } catch (error) {
