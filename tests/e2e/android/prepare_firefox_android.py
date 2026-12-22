@@ -100,11 +100,15 @@ def dismiss_system_dialogs():
         ) if root is not None else ""
         if "isn't responding" not in labels.lower() and "not responding" not in labels.lower():
             return
-        if tap_phrase(["Wait"], attempts=1):
+        wait_nodes = matching_nodes(root, "Wait")
+        if wait_nodes:
+            tap_node(wait_nodes[0])
             print("Dismissed Android system ANR prompt with Wait.")
             time.sleep(5)
             continue
-        if tap_phrase(["Close app"], attempts=1):
+        close_nodes = matching_nodes(root, "Close app")
+        if close_nodes:
+            tap_node(close_nodes[0])
             print("Restarting after Android system ANR prompt.")
             time.sleep(5)
             return
@@ -135,16 +139,20 @@ def handle_first_run():
 
 
 def open_settings():
-    dismiss_system_dialogs()
-    root = dump_ui()
-    if matching_nodes(root, "Settings") and matching_nodes(root, "Advanced"):
-        return
-    if not tap_phrase(["Open menu", "Menu", "More options"], attempts=2):
-        adb("shell", "input", "keyevent", "82")
-        time.sleep(1)
-    dismiss_system_dialogs()
-    if not tap_phrase(["Settings"], attempts=5):
-        raise RuntimeError("Could not open Firefox Settings. UI: " + ui_summary())
+    for _ in range(10):
+        dismiss_system_dialogs()
+        root = dump_ui()
+        if matching_nodes(root, "Settings") and matching_nodes(root, "Advanced"):
+            return
+        menu_opened = tap_phrase(["Open menu", "Menu", "More options"], attempts=1)
+        if not menu_opened:
+            adb("shell", "input", "keyevent", "82")
+            time.sleep(1)
+        dismiss_system_dialogs()
+        if tap_phrase(["Settings"], attempts=1):
+            return
+        time.sleep(2)
+    raise RuntimeError("Could not open Firefox Settings. UI: " + ui_summary())
 
 
 def ui_summary():
