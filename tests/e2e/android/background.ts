@@ -36,7 +36,7 @@ function makeScript(id: string, name: string, directives: string, body: string):
     "// ==UserScript==",
     "// @name " + name,
     "// @match <all_urls>",
-    ...directives.split("\n").filter(Boolean).map((line) => "// " + line),
+    ...directives.split("\n").filter(Boolean).map((line) => "// @" + line),
     "// @grant none",
     "// ==/UserScript==",
     body
