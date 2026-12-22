@@ -16,11 +16,11 @@ interface AndroidUserScriptsAPI extends UserScriptsAPI {
   configureWorld(options: { worldId: string; messaging: boolean }): Promise<void>;
 }
 interface AndroidMessageSender { frameId?: number; }
-interface AndroidRuntime extends typeof browser.runtime {
+type AndroidRuntime = typeof browser.runtime & {
   onUserScriptMessage?: {
     addListener(listener: (message: unknown, sender: AndroidMessageSender) => void): void;
   };
-}
+};
 const runtime = browser.runtime as AndroidRuntime;
 const api = (browser as unknown as { userScripts?: AndroidUserScriptsAPI }).userScripts;
 let activeRegistrations: LifecycleRegistration[] = [];

@@ -20,7 +20,7 @@ const render = async (): Promise<void> => {
     ["@noframes excludes iframe", has("no-frames", (item) => item.frameId === 0) && !has("no-frames", (item) => item.frameId > 0)],
     ["SPA pushState", has("all-frames", (item) => item.frameId === 0 && item.href.includes("push=1"))],
     ["SPA replaceState", has("all-frames", (item) => item.frameId === 0 && item.href.includes("replace=1"))],
-    ["SPA hashchange", has("all-frames", (item) => item.frameId === 0 && item.href.includes("#shim-hash")]
+    ["SPA hashchange", has("all-frames", (item) => item.frameId === 0 && item.href.includes("#shim-hash"))]
   ] as const;
   if (output) {
     output.textContent = checks.map(([name, passed]) => (passed ? "PASS: " : "WAIT/FAIL: ") + name).join("\n") +
