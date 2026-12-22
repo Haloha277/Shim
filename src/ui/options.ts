@@ -23,11 +23,6 @@ function notify(message: string, kind: "success" | "error" = "success"): void {
   notice.hidden = false;
 }
 
-function closeDialogs(): void {
-  editorDialog.close();
-  urlDialog.close();
-}
-
 function validateSource(source: string): ReturnType<typeof parseMetadata> {
   if (!source.trim()) throw new Error("Script source cannot be empty.");
   if (source.length > 2_000_000) throw new Error("Script is larger than the 2 MB safety limit.");
