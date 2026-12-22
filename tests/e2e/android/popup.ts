@@ -1,12 +1,14 @@
+export {};
 const button = document.querySelector<HTMLButtonElement>("#run");
-const status = document.querySelector<HTMLParagraphElement>("#status");
+const statusElement = document.querySelector<HTMLParagraphElement>("#status");
 
 button?.addEventListener("click", async () => {
   if (button.disabled) return;
   button.disabled = true;
-  if (status) status.textContent = "Requesting Firefox permissions…";
+  if (statusElement) statusElement.textContent = "Requesting Firefox permissions…";
   try {
-    const granted = await browser.permissions.request({
+    const permissionsApi = browser.permissions as unknown as { request(details: { permissions: string[]; origins: string[] }): Promise<boolean> };
+    const granted = await permissionsApi.request({
       permissions: ["userScripts"],
       origins: ["<all_urls>"]
     });
