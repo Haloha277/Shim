@@ -208,31 +208,31 @@ const onAndroidUserScriptMessage = async (message: unknown, sender: AndroidMessa
     requestEventQueues.set(key, queue);
     pendingXhrRequests.add(key);
     try {
-      const response = await new Promise<{ status: number; statusText: string; finalUrl: string; responseHeaders: string; responseText: string }>((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        let responseText = "";
-        const responseInfo = () => ({
-          status: xhr.status, statusText: xhr.statusText,
-          finalUrl: xhr.responseURL, responseHeaders: xhr.getAllResponseHeaders()
-        });
-        xhr.open("GET", details.url as string, true);
-        xhr.withCredentials = false;
-        xhr.onreadystatechange = () => {
-          if (xhr.readyState === 2) queue.push({ type: "request-state", readyState: 2, ...responseInfo() });
-          if (xhr.readyState === 3) {
-            const nextText = xhr.responseText;
-            const responseTextChunk = nextText.slice(responseText.length);
-            responseText = nextText;
-            if (responseTextChunk) queue.push({ type: "request-state", readyState: 3, ...responseInfo(), responseTextChunk });
+      const response = await fetch(details.url, { credentials: "omit", redirect: "error", mode: "cors" });
+      const responseHeaders: string[] = [];
+      response.headers.forEach((value, name) => responseHeaders.push(name + ": " + value));
+      const responseInfo = {
+        status: response.status, statusText: response.statusText,
+        finalUrl: response.url, responseHeaders: responseHeaders.join("\\r\\n")
+      };
+      queue.push({ type: "request-state", readyState: 2, ...responseInfo });
+      const reader = response.body?.getReader();
+      const decoder = new TextDecoder();
+      let responseText = "";
+      if (reader) {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          const decoded = decoder.decode(value, { stream: true });
+          if (decoded) {
+            responseText += decoded;
+            queue.push({ type: "request-state", readyState: 3, ...responseInfo, responseTextChunk: decoded });
           }
-        };
-        xhr.onprogress = (event) => queue.push({ type: "progress", loaded: event.loaded, total: event.total, lengthComputable: event.lengthComputable });
-        xhr.onload = () => resolve({ ...responseInfo(), responseText: xhr.responseText });
-        xhr.onerror = () => reject(new Error("XMLHttpRequest network error: status=" + xhr.status + ", readyState=" + xhr.readyState + ", statusText=" + xhr.statusText + ", responseURL=" + xhr.responseURL));
-        xhr.onabort = () => reject(new Error("XMLHttpRequest aborted."));
-        xhr.send();
-      });
-      return { readyState: 4, ...response, response: response.responseText };
+          queue.push({ type: "progress", loaded: new TextEncoder().encode(responseText).length, lengthComputable: false });
+        }
+      }
+      responseText += decoder.decode();
+      return { readyState: 4, ...responseInfo, responseText, response: responseText };
     } catch (error) {
       recordDiagnostic("xhr-fetch-error", String(error));
       throw error;
