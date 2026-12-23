@@ -191,6 +191,7 @@ let userScriptMessageListenerRegistered = false;
 const networkEventPorts = new Map<string, AndroidNetworkPort>();
 const onAndroidUserScriptConnect = (port: AndroidNetworkPort): void => {
   const worldId = port.sender?.userScriptWorldId;
+  recordDiagnostic("userScript-connect", { name: port.name, worldId });
   if (port.name !== "shim-network-events" || worldId !== "shim-android-xhr") {
     try { port.disconnect(); } catch { /* Port may already be closed. */ }
     return;
@@ -214,6 +215,7 @@ const onAndroidUserScriptMessage = async (message: unknown, sender: AndroidMessa
     const requestId = payload.args?.[0];
     const details = payload.args?.[1] as { url?: unknown } | undefined;
     const port = networkEventPorts.get("shim-android-xhr");
+    recordDiagnostic("xhr-request-received", { requestId, url: details?.url, portReady: Boolean(port) });
     const registration = activeRegistrations.find((item) => item.registration.worldId === "shim-android-xhr");
     if (typeof requestId !== "string" || typeof details?.url !== "string" || !port || !registration ||
         !isConnectAllowed(registration.script.metadata, details.url)) {
@@ -263,9 +265,9 @@ const onAndroidUserScriptMessage = async (message: unknown, sender: AndroidMessa
     if (payload.type === "callback" && payload.count === 1) menuTest.callback = true;
     if (payload.type === "addElement" && payload.ok === true) menuTest.addElement = true;
     if (payload.type === "clipboard" && payload.ok === true) menuTest.clipboard = true;
-    if (payload.type === "xhr" && payload.ok === true) {
-      recordDiagnostic("xhr-responseText", { finalText: payload.finalText, stateThreeText: payload.stateThreeText });
-      menuTest.xhrResponseText = true;
+    if (payload.type === "xhr") {
+      recordDiagnostic("xhr-result", { ok: payload.ok, finalText: payload.finalText, stateThreeText: payload.stateThreeText, error: payload.error });
+      if (payload.ok === true) menuTest.xhrResponseText = true;
     }
     if (payload.type === "unsafeWindow") {
       recordDiagnostic("unsafeWindow-probe", {
@@ -290,6 +292,7 @@ const onAndroidUserScriptMessage = async (message: unknown, sender: AndroidMessa
 function ensureUserScriptMessageListener(): void {
   if (userScriptMessageListenerRegistered || !runtime.onUserScriptMessage) return;
   runtime.onUserScriptMessage.addListener(onAndroidUserScriptMessage);
+  recordDiagnostic("userScriptConnect-available", Boolean(runtime.onUserScriptConnect));
   runtime.onUserScriptConnect?.addListener(onAndroidUserScriptConnect);
   userScriptMessageListenerRegistered = true;
 }
