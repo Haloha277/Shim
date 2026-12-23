@@ -81,7 +81,7 @@ const reportBody = (script: string): string => [
 function hasExpectedResults(): boolean {
   const has = (script: string, predicate: (item: AndroidE2EResult & { frameId: number }) => boolean) =>
     received.some((item) => item.script === script && predicate(item));
-  return menuTest.registered && menuTest.callback && menuTest.unregistered && menuTest.addElement && menuTest.clipboard && menuTest.unsafeWindowUnavailable &&
+  return menuTest.registered && menuTest.callback && menuTest.unregistered && menuTest.addElement && menuTest.clipboard && menuTest.unsafeWindowUnavailable && menuTest.xhrResponseText &&
     has("all-frames", (item) => item.frameId === 0 && item.href.includes("lifecycle.html")) &&
     has("no-frames", (item) => item.frameId === 0) &&
     has("document-body", (item) => item.frameId === 0 && item.bodyPresent) &&
@@ -255,14 +255,14 @@ browser.runtime.onMessage.addListener(async (message) => {
       "const ok = !targetAvailable && !pageGlobalVisible;",
       "void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: 'unsafeWindow', ok, targetAvailable, pageGlobalVisible, probeError });"
     ].join("\n")),
-    makeScript("android-xhr", "Android GM XHR responseText", "run-at document-idle\\ngrant GM_xmlhttpRequest\\nconnect 10.0.2.2", [
-      "const expected = 'Shim GM_xmlhttpRequest response text fixture.\\n';",
+    makeScript("android-xhr", "Android GM XHR responseText", "run-at document-idle\ngrant GM_xmlhttpRequest\nconnect 10.0.2.2", [
+      "const expected = 'Shim GM_xmlhttpRequest response text fixture.\n';",
       "let readyStateThreeText = '';",
       "GM_xmlhttpRequest({ url: 'http://10.0.2.2:8765/xhr.txt', onreadystatechange(event) { if (event.readyState === 3 && typeof event.responseText === 'string') readyStateThreeText = event.responseText; }, onload(response) {",
       "  const ok = response.status === 200 && response.responseText === expected && readyStateThreeText.length > 0 && expected.startsWith(readyStateThreeText);",
       "  void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: 'xhr', ok, finalText: response.responseText, stateThreeText: readyStateThreeText });",
       "}, onerror(error) { void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: 'xhr', ok: false, error: String(error.error || 'request failed') }); } });"
-    ].join("\\n")),
+    ].join("\n")),
     makeScript("android-menu", "Android menu and DOM APIs", "run-at document-start\ngrant GM_registerMenuCommand\ngrant GM_unregisterMenuCommand\ngrant GM_addElement\ngrant GM_setClipboard", [
       "const added = GM_addElement('div', { id: 'shim-android-added', textContent: 'added' });",
       "void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: 'addElement', ok: Boolean(added && added.isConnected && added.textContent === 'added') });",
