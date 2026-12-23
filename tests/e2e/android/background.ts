@@ -2,6 +2,7 @@ import { attachSpaLifecycleListeners, type LifecycleRegistration } from "../../.
 import { createRegistration, type UserScriptsAPI } from "../../../src/background/user-script-engine";
 import { parseMetadata } from "../../../src/shared/metadata";
 import { writeClipboard } from "../../../src/background/clipboard";
+import { isConnectAllowed } from "../../../src/shared/permissions";
 import type { UserScript } from "../../../src/shared/types";
 
 interface AndroidE2EResult {
@@ -17,10 +18,19 @@ interface AndroidUserScriptsAPI extends UserScriptsAPI {
   configureWorld(options: { worldId: string; messaging: boolean }): Promise<void>;
 }
 interface AndroidMessageSender { frameId?: number; tab?: { id?: number }; documentId?: string; userScriptWorldId?: string; }
+interface AndroidNetworkPort {
+  name: string;
+  sender?: AndroidMessageSender;
+  onMessage: { addListener(listener: (message: unknown) => void): void };
+  onDisconnect: { addListener(listener: () => void): void };
+  postMessage(message: unknown): void;
+  disconnect(): void;
+}
 type AndroidRuntime = typeof browser.runtime & {
   onUserScriptMessage?: {
     addListener(listener: (message: unknown, sender: AndroidMessageSender) => Promise<unknown> | void): void;
   };
+  onUserScriptConnect?: { addListener(listener: (port: AndroidNetworkPort) => void): void };
 };
 const runtime = browser.runtime as AndroidRuntime;
 function getApi(): AndroidUserScriptsAPI | undefined {
@@ -178,9 +188,53 @@ async function restoreLifecycle(): Promise<void> {
 }
 
 let userScriptMessageListenerRegistered = false;
+const networkEventPorts = new Map<string, AndroidNetworkPort>();
+const onAndroidUserScriptConnect = (port: AndroidNetworkPort): void => {
+  const worldId = port.sender?.userScriptWorldId;
+  if (port.name !== "shim-network-events" || worldId !== "shim-android-xhr") {
+    try { port.disconnect(); } catch {}
+    return;
+  }
+  port.onMessage.addListener((message) => {
+    if (!message || typeof message !== "object") return;
+    const payload = message as { __shim?: boolean; type?: string };
+    if (payload.__shim !== true || payload.type !== "register-network-context") return;
+    networkEventPorts.set(worldId, port);
+    port.postMessage({ __shim: true, type: "network-context-ready" });
+    recordDiagnostic("xhr-network-context-ready", { worldId });
+  });
+  port.onDisconnect.addListener(() => {
+    if (networkEventPorts.get(worldId) === port) networkEventPorts.delete(worldId);
+  });
+};
 const onAndroidUserScriptMessage = async (message: unknown, sender: AndroidMessageSender): Promise<unknown> => {
   if (!message || typeof message !== "object") return;
   const payload = message as { __shim?: boolean; method?: string; args?: unknown[]; __shimAndroidMenuE2E?: boolean; type?: string; count?: number; ok?: boolean; targetAvailable?: boolean; pageGlobalVisible?: boolean; probeError?: string; finalText?: string; stateThreeText?: string; error?: string };
+  if (payload.__shim === true && payload.method === "xmlHttpRequest" && sender.userScriptWorldId === "shim-android-xhr") {
+    const requestId = payload.args?.[0];
+    const details = payload.args?.[1] as { url?: unknown } | undefined;
+    const port = networkEventPorts.get("shim-android-xhr");
+    const registration = activeRegistrations.find((item) => item.registration.worldId === "shim-android-xhr");
+    if (typeof requestId !== "string" || typeof details?.url !== "string" || !port || !registration ||
+        !isConnectAllowed(registration.script.metadata, details.url)) {
+      throw new Error("Android XHR harness denied the request.");
+    }
+    const response = await fetch(details.url, { credentials: "omit", redirect: "error" });
+    const responseText = await response.text();
+    const responseHeaders: string[] = [];
+    response.headers.forEach((value, name) => responseHeaders.push(name + ": " + value));
+    const responseInfo = {
+      status: response.status, statusText: response.statusText,
+      finalUrl: response.url, responseHeaders: responseHeaders.join("\\r\\n")
+    };
+    port.postMessage({ __shim: true, requestId, type: "request-state", readyState: 2, ...responseInfo });
+    const split = Math.ceil(responseText.length / 2);
+    for (const responseTextChunk of [responseText.slice(0, split), responseText.slice(split)]) {
+      if (responseTextChunk) port.postMessage({ __shim: true, requestId, type: "request-state", readyState: 3, ...responseInfo, responseTextChunk });
+    }
+    port.postMessage({ __shim: true, requestId, type: "progress", loaded: new TextEncoder().encode(responseText).length, total: new TextEncoder().encode(responseText).length, lengthComputable: true });
+    return { readyState: 4, ...responseInfo, responseText, response: responseText };
+  }
   if (payload.__shim === true && payload.method === "setClipboard" && sender.userScriptWorldId === "shim-android-menu") {
     await writeClipboard(payload.args?.[0] as string, payload.args?.[1], browser.permissions, navigator.clipboard);
     return true;
@@ -236,6 +290,7 @@ const onAndroidUserScriptMessage = async (message: unknown, sender: AndroidMessa
 function ensureUserScriptMessageListener(): void {
   if (userScriptMessageListenerRegistered || !runtime.onUserScriptMessage) return;
   runtime.onUserScriptMessage.addListener(onAndroidUserScriptMessage);
+  runtime.onUserScriptConnect?.addListener(onAndroidUserScriptConnect);
   userScriptMessageListenerRegistered = true;
 }
 
