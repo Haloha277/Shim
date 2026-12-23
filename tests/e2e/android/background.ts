@@ -184,7 +184,7 @@ const pendingXhrRequests = new Set<string>();
 const requestEventKey = (worldId: string, requestId: string): string => worldId + ":" + requestId;
 const onAndroidUserScriptMessage = async (message: unknown, sender: AndroidMessageSender): Promise<unknown> => {
   if (!message || typeof message !== "object") return;
-  const payload = message as { __shim?: boolean; method?: string; args?: unknown[]; __shimAndroidMenuE2E?: boolean; type?: string; count?: number; ok?: boolean; targetAvailable?: boolean; pageGlobalVisible?: boolean; probeError?: string; api?: string; finalText?: string; stateThreeText?: string; error?: string; responseText?: string; responseStatus?: number };
+  const payload = message as { __shim?: boolean; method?: string; args?: unknown[]; __shimAndroidMenuE2E?: boolean; type?: string; count?: number; ok?: boolean; targetAvailable?: boolean; pageGlobalVisible?: boolean; probeError?: string; api?: string; finalText?: string; stateThreeText?: string; error?: string };
   if (payload.__shim === true && payload.method === "pollNetworkEvents" && sender.userScriptWorldId === "shim-android-xhr") {
     const requestId = payload.args?.[0];
     if (typeof requestId !== "string") throw new Error("Invalid Android XHR poll request ID.");
@@ -209,7 +209,6 @@ const onAndroidUserScriptMessage = async (message: unknown, sender: AndroidMessa
     pendingXhrRequests.add(key);
     try {
       const response = await fetch(details.url, { credentials: "omit", redirect: "error", mode: "cors", signal: AbortSignal.timeout(5000) });
-      recordDiagnostic("xhr-fetch-response", { status: response.status, url: response.url, body: Boolean(response.body) });
       const responseHeaders: string[] = [];
       response.headers.forEach((value, name) => responseHeaders.push(name + ": " + value));
       const responseInfo = {
@@ -233,7 +232,6 @@ const onAndroidUserScriptMessage = async (message: unknown, sender: AndroidMessa
         }
       }
       responseText += decoder.decode();
-      recordDiagnostic("xhr-fetch-complete", { length: responseText.length });
       return { readyState: 4, ...responseInfo, responseText, response: responseText };
     } catch (error) {
       recordDiagnostic("xhr-fetch-error", String(error));
@@ -276,9 +274,6 @@ const onAndroidUserScriptMessage = async (message: unknown, sender: AndroidMessa
     if (payload.type === "xhr") {
       recordDiagnostic("xhr-result", { ok: payload.ok, finalText: payload.finalText, stateThreeText: payload.stateThreeText, error: payload.error });
       if (payload.ok === true) menuTest.xhrResponseText = true;
-    }
-    if (payload.type === "xhr-bridge") {
-      recordDiagnostic("xhr-bridge-result", { ok: payload.ok, responseStatus: payload.responseStatus, responseText: payload.responseText, error: payload.error });
     }
     if (payload.type === "unsafeWindow") {
       recordDiagnostic("unsafeWindow-probe", {
@@ -326,8 +321,6 @@ browser.runtime.onMessage.addListener(async (message) => {
       "const expected = 'Shim GM_xmlhttpRequest response text fixture.\\n';",
       "let readyStateThreeText = '';",
       "void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: 'xhr-start', api: typeof GM_xmlhttpRequest });",
-      "const bridgeId = 'bridge-' + Date.now();",
-      "void browser.runtime.sendMessage({ __shim: true, method: 'xmlHttpRequest', args: [bridgeId, { url: 'http://10.0.2.2:8765/xhr.txt' }] }).then(async (response) => { await browser.runtime.sendMessage({ __shim: true, method: 'pollNetworkEvents', args: [bridgeId] }); void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: 'xhr-bridge', ok: response?.responseText === expected, responseStatus: response?.status, responseText: response?.responseText }); }, (error) => { void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: 'xhr-bridge', ok: false, error: String(error) }); });",
       "try { GM_xmlhttpRequest({ url: 'http://10.0.2.2:8765/xhr.txt', onreadystatechange(event) { if (event.readyState === 3 && typeof event.responseText === 'string') readyStateThreeText = event.responseText; }, onload(response) {",
       "  const ok = response.status === 200 && response.responseText === expected && readyStateThreeText.length > 0 && expected.startsWith(readyStateThreeText);",
       "  void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: 'xhr', ok, finalText: response.responseText, stateThreeText: readyStateThreeText });",
