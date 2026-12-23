@@ -39,7 +39,7 @@ function recordDiagnostic(label: string, detail: unknown): void {
   );
 }
 let resultsPageOpened = false;
-const menuTest = { registered: false, callback: false, unregistered: false, addElement: false, clipboard: false, unsafeWindowUnavailable: false };
+const menuTest = { registered: false, callback: false, unregistered: false, addElement: false, clipboard: false, unsafeWindowUnavailable: false, xhrResponseText: false };
 async function updateMenuTestStatus(): Promise<void> {
   await browser.storage.local.set({ androidMenuE2EStatus: { ...menuTest } });
 }
@@ -180,7 +180,7 @@ async function restoreLifecycle(): Promise<void> {
 let userScriptMessageListenerRegistered = false;
 const onAndroidUserScriptMessage = async (message: unknown, sender: AndroidMessageSender): Promise<unknown> => {
   if (!message || typeof message !== "object") return;
-  const payload = message as { __shim?: boolean; method?: string; args?: unknown[]; __shimAndroidMenuE2E?: boolean; type?: string; count?: number; ok?: boolean; targetAvailable?: boolean; pageGlobalVisible?: boolean; probeError?: string };
+  const payload = message as { __shim?: boolean; method?: string; args?: unknown[]; __shimAndroidMenuE2E?: boolean; type?: string; count?: number; ok?: boolean; targetAvailable?: boolean; pageGlobalVisible?: boolean; probeError?: string; finalText?: string; stateThreeText?: string; error?: string };
   if (payload.__shim === true && payload.method === "setClipboard" && sender.userScriptWorldId === "shim-android-menu") {
     await writeClipboard(payload.args?.[0] as string, payload.args?.[1], browser.permissions, navigator.clipboard);
     return true;
@@ -205,10 +205,14 @@ const onAndroidUserScriptMessage = async (message: unknown, sender: AndroidMessa
   if (payload.__shim === true && payload.method === "unregisterMenuCommand" && sender.userScriptWorldId === "shim-android-menu") {
     menuTest.unregistered = true; void updateMenuTestStatus().then(maybeOpenResultsPage); return;
   }
-  if (payload.__shimAndroidMenuE2E === true && (sender.userScriptWorldId === "shim-android-menu" || sender.userScriptWorldId === "shim-android-unsafe-window")) {
+  if (payload.__shimAndroidMenuE2E === true && (sender.userScriptWorldId === "shim-android-menu" || sender.userScriptWorldId === "shim-android-unsafe-window" || sender.userScriptWorldId === "shim-android-xhr")) {
     if (payload.type === "callback" && payload.count === 1) menuTest.callback = true;
     if (payload.type === "addElement" && payload.ok === true) menuTest.addElement = true;
     if (payload.type === "clipboard" && payload.ok === true) menuTest.clipboard = true;
+    if (payload.type === "xhr" && payload.ok === true) {
+      recordDiagnostic("xhr-responseText", { finalText: payload.finalText, stateThreeText: payload.stateThreeText });
+      menuTest.xhrResponseText = true;
+    }
     if (payload.type === "unsafeWindow") {
       recordDiagnostic("unsafeWindow-probe", {
         ok: payload.ok, targetAvailable: payload.targetAvailable,
@@ -251,6 +255,14 @@ browser.runtime.onMessage.addListener(async (message) => {
       "const ok = !targetAvailable && !pageGlobalVisible;",
       "void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: 'unsafeWindow', ok, targetAvailable, pageGlobalVisible, probeError });"
     ].join("\n")),
+    makeScript("android-xhr", "Android GM XHR responseText", "run-at document-idle\\ngrant GM_xmlhttpRequest\\nconnect 10.0.2.2", [
+      "const expected = 'Shim GM_xmlhttpRequest response text fixture.\\n';",
+      "let readyStateThreeText = '';",
+      "GM_xmlhttpRequest({ url: 'http://10.0.2.2:8765/xhr.txt', onreadystatechange(event) { if (event.readyState === 3 && typeof event.responseText === 'string') readyStateThreeText = event.responseText; }, onload(response) {",
+      "  const ok = response.status === 200 && response.responseText === expected && readyStateThreeText.length > 0 && expected.startsWith(readyStateThreeText);",
+      "  void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: 'xhr', ok, finalText: response.responseText, stateThreeText: readyStateThreeText });",
+      "}, onerror(error) { void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: 'xhr', ok: false, error: String(error.error || 'request failed') }); } });"
+    ].join("\\n")),
     makeScript("android-menu", "Android menu and DOM APIs", "run-at document-start\ngrant GM_registerMenuCommand\ngrant GM_unregisterMenuCommand\ngrant GM_addElement\ngrant GM_setClipboard", [
       "const added = GM_addElement('div', { id: 'shim-android-added', textContent: 'added' });",
       "void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: 'addElement', ok: Boolean(added && added.isConnected && added.textContent === 'added') });",
@@ -268,7 +280,7 @@ browser.runtime.onMessage.addListener(async (message) => {
   received.length = 0;
   diagnostics.length = 0;
   resultsPageOpened = false;
-  menuTest.registered = false; menuTest.callback = false; menuTest.unregistered = false; menuTest.addElement = false; menuTest.clipboard = false; menuTest.unsafeWindowUnavailable = false;
+  menuTest.registered = false; menuTest.callback = false; menuTest.unregistered = false; menuTest.addElement = false; menuTest.clipboard = false; menuTest.unsafeWindowUnavailable = false; menuTest.xhrResponseText = false;
   await updateMenuTestStatus();
   await browser.storage.local.set({
     androidE2eResults: [],
