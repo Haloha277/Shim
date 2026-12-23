@@ -8,7 +8,7 @@ function makeScript(source: string): UserScript {
   return { id: "test-script-1", source, metadata: parseMetadata(source), enabled: true, createdAt: 1, updatedAt: 1 };
 }
 describe("userscript bridge sender authorization", () => {
-  const script = makeScript("// ==UserScript==\\n// @name Restricted\\n// @match https://example.com/*\\n// @grant GM_getValue\\n// ==/UserScript==\\nGM_getValue('x');");
+  const script = makeScript("// ==UserScript==\n// @name Restricted\n// @match https://example.com/*\n// @grant GM_getValue\n// ==/UserScript==\nGM_getValue('x');");
   const sender = {
     userScriptWorldId: worldIdFor(script.id), tab: { id: 4 }, frameId: 0,
     documentId: "document-1", url: "https://example.com/page"
@@ -25,7 +25,7 @@ describe("userscript bridge sender authorization", () => {
   });
 
   it("enforces @noframes for bridge messages and ports", () => {
-    const topOnly = makeScript("// ==UserScript==\\n// @name Top only\\n// @match https://example.com/*\\n// @noframes\\n// @grant GM_getValue\\n// ==/UserScript==\\nGM_getValue('x');");
+    const topOnly = makeScript("// ==UserScript==\n// @name Top only\n// @match https://example.com/*\n// @noframes\n// @grant GM_getValue\n// ==/UserScript==\nGM_getValue('x');");
     const frameSender = { ...sender, userScriptWorldId: worldIdFor(topOnly.id), frameId: 3 };
     expect(isUserScriptSenderAllowed(topOnly, frameSender)).toBe(false);
     expect(isUserScriptSenderAllowed(topOnly, { ...frameSender, frameId: 0 })).toBe(true);
