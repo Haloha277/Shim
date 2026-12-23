@@ -56,6 +56,7 @@ def tap_matching(root, predicate):
 
 deadline = time.time() + 120
 button_tapped = False
+network_button_tapped = False
 clipboard_button_tapped = False
 allow_taps = 0
 advanced_permission_tapped = False
@@ -88,7 +89,15 @@ while time.time() < deadline:
             ]
             if visible_allow:
                 print("Firefox Allow control detected but has no usable bounds: " + repr([node.attrib for node in visible_allow]))
-    if button_tapped and advanced_permission_tapped and not clipboard_button_tapped:
+    all_text = " ".join(node.attrib.get("text", "") for node in root.iter("node")) if root is not None else ""
+    if button_tapped and advanced_permission_tapped and not network_button_tapped and "Script permission granted. Grant fixture network access next." in all_text:
+        network_button_tapped = tap_matching(
+            root,
+            lambda text, desc: "Grant fixture network access" in text or "Grant fixture network access" in desc
+        )
+        if network_button_tapped:
+            print("Tapped Android lifecycle harness fixture-network permission button.")
+    if network_button_tapped and not clipboard_button_tapped and "Fixture host permission granted. Grant clipboard access next." in all_text:
         clipboard_button_tapped = tap_matching(
             root,
             lambda text, desc: "Grant clipboard access and run tests" in text or "Grant clipboard access and run tests" in desc
