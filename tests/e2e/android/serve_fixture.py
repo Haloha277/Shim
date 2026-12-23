@@ -25,7 +25,6 @@ class FixtureHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/xhr.txt":
-            print("XHR request Origin=%r headers=%r" % (self.headers.get("Origin"), dict(self.headers)), flush=True)
             chunks = [b"Shim GM_xmlhttpRequest ", b"response text fixture.\n"]
             body = b"".join(chunks)
             self.send_response(200)
