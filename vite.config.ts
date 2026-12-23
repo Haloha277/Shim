@@ -19,6 +19,7 @@ const manifest = {
     gecko: { id: "shim-userscript-manager@haloha277.dev", strict_min_version: "136.0" },
     gecko_android: { strict_min_version: "138.0" }
   },
+  content_security_policy: { extension_pages: "script-src 'self'; object-src 'self'; connect-src http: https:" },
   permissions: ["storage", "tabs", "notifications", "webNavigation"],
   optional_permissions: ["userScripts", "downloads", "clipboardWrite"],
   optional_host_permissions: ["<all_urls>"],
