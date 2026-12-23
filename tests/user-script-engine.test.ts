@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { parseMetadata } from "../src/shared/metadata";
 import { createRegistration, worldIdFor, wrapDocumentBody } from "../src/background/user-script-engine";
 import type { UserScript } from "../src/shared/types";
-import { attachSpaLifecycleListeners, type NavigationDetails } from "../src/background/lifecycle";
+import { attachSpaLifecycleListeners, wrapSpaExecutionForRunAt, type NavigationDetails } from "../src/background/lifecycle";
 
 function makeScript(source: string): UserScript {
   return { id: "test-script-1", source, metadata: parseMetadata(source), enabled: true, createdAt: 1, updatedAt: 1 };
@@ -265,6 +265,32 @@ describe("document-body lifecycle scheduler", () => {
     expect(registration.runAt).toBe("document_start");
     expect(registration.allFrames).toBe(false);
     expect(registration.js[0]?.code).toContain("observer?.disconnect()");
+  });
+});
+
+
+describe("SPA run-at scheduling", () => {
+  it("keeps document-start and document-body execution wrappers unchanged", () => {
+    const code = "globalThis.__shimRun = true;";
+    expect(wrapSpaExecutionForRunAt(code, "document_start")).toBe(code);
+    expect(wrapSpaExecutionForRunAt(code, "document_body")).toBe(code);
+  });
+
+  it("defers document-end SPA execution until DOMContentLoaded while parsing", () => {
+    const code = wrapSpaExecutionForRunAt("globalThis.__shimRun = true;", "document_end");
+    expect(code).toContain("document.readyState === 'loading'");
+    expect(code).toContain("document.addEventListener('DOMContentLoaded', run, { once: true })");
+    expect(code).toContain("else run()");
+    expect(() => new Function(code)).not.toThrow();
+  });
+
+  it("defers document-idle SPA execution until complete and schedules an idle task", () => {
+    const code = wrapSpaExecutionForRunAt("globalThis.__shimRun = true;", "document_idle");
+    expect(code).toContain("document.readyState === 'complete'");
+    expect(code).toContain("window.addEventListener('load', schedule, { once: true })");
+    expect(code).toContain("requestIdleCallback(run, { timeout: 1000 })");
+    expect(code).toContain("setTimeout(run, 0)");
+    expect(() => new Function(code)).not.toThrow();
   });
 });
 
