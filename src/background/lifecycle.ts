@@ -36,7 +36,7 @@ export function wrapSpaExecutionForRunAt(
   code: string,
   runAt: RegisteredUserScript["runAt"]
 ): string {
-  if (runAt === "document_start" || runAt === "document_body") return code;
+  if (runAt === "document_start") return code;
   if (runAt === "document_end") {
     return [
       "(() => {",
