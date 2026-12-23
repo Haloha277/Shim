@@ -184,7 +184,7 @@ const pendingXhrRequests = new Set<string>();
 const requestEventKey = (worldId: string, requestId: string): string => worldId + ":" + requestId;
 const onAndroidUserScriptMessage = async (message: unknown, sender: AndroidMessageSender): Promise<unknown> => {
   if (!message || typeof message !== "object") return;
-  const payload = message as { __shim?: boolean; method?: string; args?: unknown[]; __shimAndroidMenuE2E?: boolean; type?: string; count?: number; ok?: boolean; targetAvailable?: boolean; pageGlobalVisible?: boolean; probeError?: string; finalText?: string; stateThreeText?: string; error?: string };
+  const payload = message as { __shim?: boolean; method?: string; args?: unknown[]; __shimAndroidMenuE2E?: boolean; type?: string; count?: number; ok?: boolean; targetAvailable?: boolean; pageGlobalVisible?: boolean; probeError?: string; api?: string; finalText?: string; stateThreeText?: string; error?: string };
   if (payload.__shim === true && payload.method === "pollNetworkEvents" && sender.userScriptWorldId === "shim-android-xhr") {
     const requestId = payload.args?.[0];
     if (typeof requestId !== "string") throw new Error("Invalid Android XHR poll request ID.");
