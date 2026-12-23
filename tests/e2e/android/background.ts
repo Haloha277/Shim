@@ -91,7 +91,7 @@ function hasExpectedResults(): boolean {
     has("all-frames", (item) => item.frameId > 0 && item.href.includes("frame.html")) &&
     has("all-frames", (item) => item.frameId === 0 && item.href.includes("push=1")) &&
     has("all-frames", (item) => item.frameId === 0 && item.href.includes("replace=1")) &&
-    has("all-frames", (item) => item.frameId === 0 && item.href.includes("#shim-hash"));
+    has("all-frames", (item) => item.frameId === 0 && item.href.includes("#shim-hash")) &&
     received.filter((item) => item.script === "all-frames" && item.frameId === 0 && item.href.endsWith("?replace=1")).length >= 2 &&
     received.filter((item) => item.script === "all-frames" && item.frameId === 0 && item.href.endsWith("?replace=1#shim-hash")).length >= 2 &&
     has("all-frames", (item) => item.frameId === 0 && item.href.endsWith("?rapid=4"));
