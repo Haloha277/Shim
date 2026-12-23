@@ -9,9 +9,11 @@ class FixtureHandler(SimpleHTTPRequestHandler):
     def end_headers(self):
         # The fixture is intentionally fetched from the extension background
         # context, not the page origin. Expose the response for the GM XHR test.
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Origin", self.headers.get("Origin", "*"))
+        self.send_header("Vary", "Origin")
+        self.send_header("Access-Control-Allow-Private-Network", "true")
         self.send_header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "*")
+        self.send_header("Access-Control-Allow-Headers", "content-type, authorization")
         self.send_header("Access-Control-Expose-Headers", "*")
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
@@ -23,6 +25,7 @@ class FixtureHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/xhr.txt":
+            print("XHR request Origin=%r headers=%r" % (self.headers.get("Origin"), dict(self.headers)), flush=True)
             chunks = [b"Shim GM_xmlhttpRequest ", b"response text fixture.\n"]
             body = b"".join(chunks)
             self.send_response(200)
