@@ -184,7 +184,7 @@ const pendingXhrRequests = new Set<string>();
 const requestEventKey = (worldId: string, requestId: string): string => worldId + ":" + requestId;
 const onAndroidUserScriptMessage = async (message: unknown, sender: AndroidMessageSender): Promise<unknown> => {
   if (!message || typeof message !== "object") return;
-  const payload = message as { __shim?: boolean; method?: string; args?: unknown[]; __shimAndroidMenuE2E?: boolean; type?: string; count?: number; ok?: boolean; targetAvailable?: boolean; pageGlobalVisible?: boolean; probeError?: string; api?: string; finalText?: string; stateThreeText?: string; error?: string };
+  const payload = message as { __shim?: boolean; method?: string; args?: unknown[]; __shimAndroidMenuE2E?: boolean; type?: string; count?: number; ok?: boolean; targetAvailable?: boolean; pageGlobalVisible?: boolean; probeError?: string; api?: string; finalText?: string; stateThreeText?: string; error?: string; responseText?: string; responseStatus?: number };
   if (payload.__shim === true && payload.method === "pollNetworkEvents" && sender.userScriptWorldId === "shim-android-xhr") {
     const requestId = payload.args?.[0];
     if (typeof requestId !== "string") throw new Error("Invalid Android XHR poll request ID.");
@@ -277,6 +277,9 @@ const onAndroidUserScriptMessage = async (message: unknown, sender: AndroidMessa
       recordDiagnostic("xhr-result", { ok: payload.ok, finalText: payload.finalText, stateThreeText: payload.stateThreeText, error: payload.error });
       if (payload.ok === true) menuTest.xhrResponseText = true;
     }
+    if (payload.type === "xhr-bridge") {
+      recordDiagnostic("xhr-bridge-result", { ok: payload.ok, responseStatus: payload.responseStatus, responseText: payload.responseText, error: payload.error });
+    }
     if (payload.type === "unsafeWindow") {
       recordDiagnostic("unsafeWindow-probe", {
         ok: payload.ok, targetAvailable: payload.targetAvailable,
@@ -323,6 +326,8 @@ browser.runtime.onMessage.addListener(async (message) => {
       "const expected = 'Shim GM_xmlhttpRequest response text fixture.\\n';",
       "let readyStateThreeText = '';",
       "void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: 'xhr-start', api: typeof GM_xmlhttpRequest });",
+      "const bridgeId = 'bridge-' + Date.now();",
+      "void browser.runtime.sendMessage({ __shim: true, method: 'xmlHttpRequest', args: [bridgeId, { url: 'http://10.0.2.2:8765/xhr.txt' }] }).then(async (response) => { await browser.runtime.sendMessage({ __shim: true, method: 'pollNetworkEvents', args: [bridgeId] }); void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: 'xhr-bridge', ok: response?.responseText === expected, responseStatus: response?.status, responseText: response?.responseText }); }, (error) => { void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: 'xhr-bridge', ok: false, error: String(error) }); });",
       "try { GM_xmlhttpRequest({ url: 'http://10.0.2.2:8765/xhr.txt', onreadystatechange(event) { if (event.readyState === 3 && typeof event.responseText === 'string') readyStateThreeText = event.responseText; }, onload(response) {",
       "  const ok = response.status === 200 && response.responseText === expected && readyStateThreeText.length > 0 && expected.startsWith(readyStateThreeText);",
       "  void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: 'xhr', ok, finalText: response.responseText, stateThreeText: readyStateThreeText });",
