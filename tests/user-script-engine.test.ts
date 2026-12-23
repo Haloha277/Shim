@@ -21,7 +21,7 @@ describe("userscript bridge sender authorization", () => {
     expect(isUserScriptSenderAllowed(script, { ...sender, tab: { id: -1 } })).toBe(false);
     expect(isUserScriptSenderAllowed(script, { ...sender, frameId: -1 })).toBe(false);
     expect(isUserScriptSenderAllowed(script, { ...sender, url: "javascript:alert(1)" })).toBe(false);
-    expect(isUserScriptSenderAllowed(script, { ...sender, url: undefined })).toBe(false);
+    expect(isUserScriptSenderAllowed(script, { ...sender, url: "" })).toBe(false);
   });
 
   it("enforces @noframes for bridge messages and ports", () => {
