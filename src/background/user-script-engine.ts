@@ -1,5 +1,6 @@
 import type { UserScript, UserScriptMetadata } from "../shared/types";
 import { getScriptValues } from "../shared/storage";
+import { scriptMatches } from "../shared/matcher";
 
 export interface RegisteredUserScript {
   id: string;
@@ -26,7 +27,25 @@ export interface UserScriptsAPI {
     injectImmediately: boolean;
   }): Promise<Array<{ documentId?: string; frameId: number; error?: string }>>;
 }
-export interface UserScriptMessageSender { userScriptWorldId?: string; tab?: { id?: number }; frameId?: number; documentId?: string; }
+export interface UserScriptMessageSender {
+  userScriptWorldId?: string;
+  tab?: { id?: number };
+  frameId?: number;
+  documentId?: string;
+  url?: string;
+  origin?: string;
+}
+export function isUserScriptSenderAllowed(script: UserScript, sender: UserScriptMessageSender): boolean {
+  if (!script.enabled || sender.userScriptWorldId !== worldIdFor(script.id) ||
+      !Number.isInteger(sender.tab?.id) || (sender.tab?.id ?? -1) < 0 ||
+      !Number.isInteger(sender.frameId) || (sender.frameId ?? -1) < 0 ||
+      typeof sender.url !== "string") return false;
+  let senderUrl: URL;
+  try { senderUrl = new URL(sender.url); } catch { return false; }
+  if (!["http:", "https:", "file:", "ftp:"].includes(senderUrl.protocol)) return false;
+  if (script.metadata.noframes && sender.frameId !== 0) return false;
+  return scriptMatches(script.metadata, senderUrl.href);
+}
 export interface UserScriptPort {
   name: string;
   sender?: UserScriptMessageSender;
