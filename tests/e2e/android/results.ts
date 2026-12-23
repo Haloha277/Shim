@@ -17,7 +17,9 @@ const render = async (): Promise<void> => {
     rows.some((item) => item.script === script && predicate(item));
   const checks = [
     ["document-start before body", has("all-frames", (item) => item.frameId === 0 && item.readyState === "loading" && !item.bodyPresent)],
-    ["document-body after body exists", has("document-body", (item) => item.frameId === 0 && item.bodyPresent)],\n    ["document-end after DOM parsing", has("document-end", (item) => item.frameId === 0 && item.bodyPresent && item.readyState !== "loading")],\n    ["document-idle after document load", has("document-idle", (item) => item.frameId === 0 && item.bodyPresent && item.readyState === "complete")],
+    ["document-body after body exists", has("document-body", (item) => item.frameId === 0 && item.bodyPresent)],
+    ["document-end after DOM parsing", has("document-end", (item) => item.frameId === 0 && item.bodyPresent && item.readyState !== "loading")],
+    ["document-idle after document load", has("document-idle", (item) => item.frameId === 0 && item.bodyPresent && item.readyState === "complete")],
     ["cross-origin iframe injection", has("all-frames", (item) => item.frameId > 0 && item.href.includes("frame.html"))],
     ["@noframes excludes iframe", has("no-frames", (item) => item.frameId === 0) && !has("no-frames", (item) => item.frameId > 0)],
     ["SPA pushState", has("all-frames", (item) => item.frameId === 0 && item.href.includes("push=1"))],
