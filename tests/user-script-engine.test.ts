@@ -96,8 +96,8 @@ describe("Firefox userscript registration", () => {
     expect(code).toContain("register-network-context");
     expect(code).toContain("network-context-ready");
     expect(code).toContain("__shimNetworkReady.then");
-    expect(code).toContain("__shimNetworkPortFailed = true");
-    expect(code).toContain("The network event channel is unavailable.");
+    expect(code).toContain("pollNetworkEvents");
+    expect(code).toContain("Userscript request event polling failed");
     expect(code).toContain("callbacks.onprogress");
     expect(code).toContain("callbacks.onreadystatechange");
     expect(() => new Function(code)).not.toThrow();
@@ -135,6 +135,9 @@ describe("Firefox userscript registration", () => {
     expect(code).toContain("state.responseText += message.responseTextChunk");
     expect(code).toContain("event.responseText = state.responseText");
     expect(code).toContain("__shimNetworkCallbacks.set(id, { callbacks, responseText: '' })");
+    expect(code).toContain("const __shimDispatchNetworkEvent = (id, message)");
+    expect(code).toContain("const pollOnce = () => __shimSend('pollNetworkEvents', [id])");
+    expect(code).toContain("await stopPolling()");
     expect(code).toContain("call('onloadend', { type: 'loadend', readyState: 4, ...event })");
     expect(code).toContain("call('timeout', event)");
     expect(code).toContain("call('abort', event)");
