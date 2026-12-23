@@ -321,7 +321,7 @@ browser.runtime.onMessage.addListener(async (message) => {
       "void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: 'unsafeWindow', ok, targetAvailable, pageGlobalVisible, probeError });"
     ].join("\n")),
     makeScript("android-xhr", "Android GM XHR responseText", "run-at document-idle\ngrant GM_xmlhttpRequest\nconnect 10.0.2.2", [
-      "const expected = 'Shim GM_xmlhttpRequest response text fixture.\n';",
+      "const expected = 'Shim GM_xmlhttpRequest response text fixture.\\n';",
       "let readyStateThreeText = '';",
       "void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: 'xhr-start', api: typeof GM_xmlhttpRequest });",
       "try { GM_xmlhttpRequest({ url: 'http://10.0.2.2:8765/xhr.txt', onreadystatechange(event) { if (event.readyState === 3 && typeof event.responseText === 'string') readyStateThreeText = event.responseText; }, onload(response) {",
