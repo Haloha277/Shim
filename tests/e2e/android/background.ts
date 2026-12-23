@@ -203,6 +203,7 @@ const onAndroidUserScriptMessage = async (message: unknown, sender: AndroidMessa
       throw new Error("Android XHR harness denied the request.");
     }
     const key = requestEventKey(sender.userScriptWorldId, requestId);
+    recordDiagnostic("xhr-request-received", { requestId, url: details.url });
     const queue: Array<Record<string, unknown>> = [];
     requestEventQueues.set(key, queue);
     pendingXhrRequests.add(key);
@@ -235,6 +236,9 @@ const onAndroidUserScriptMessage = async (message: unknown, sender: AndroidMessa
       }
       responseText += decoder.decode();
       return { readyState: 4, ...responseInfo, responseText, response: responseText };
+    } catch (error) {
+      recordDiagnostic("xhr-fetch-error", String(error));
+      throw error;
     } finally {
       pendingXhrRequests.delete(key);
     }
@@ -267,6 +271,9 @@ const onAndroidUserScriptMessage = async (message: unknown, sender: AndroidMessa
     if (payload.type === "callback" && payload.count === 1) menuTest.callback = true;
     if (payload.type === "addElement" && payload.ok === true) menuTest.addElement = true;
     if (payload.type === "clipboard" && payload.ok === true) menuTest.clipboard = true;
+    if (payload.type === "xhr-start") {
+      recordDiagnostic("xhr-script-start", { api: payload.api, worldId: sender.userScriptWorldId });
+    }
     if (payload.type === "xhr") {
       recordDiagnostic("xhr-result", { ok: payload.ok, finalText: payload.finalText, stateThreeText: payload.stateThreeText, error: payload.error });
       if (payload.ok === true) menuTest.xhrResponseText = true;
@@ -316,10 +323,11 @@ browser.runtime.onMessage.addListener(async (message) => {
     makeScript("android-xhr", "Android GM XHR responseText", "run-at document-idle\ngrant GM_xmlhttpRequest\nconnect 10.0.2.2", [
       "const expected = 'Shim GM_xmlhttpRequest response text fixture.\n';",
       "let readyStateThreeText = '';",
-      "GM_xmlhttpRequest({ url: 'http://10.0.2.2:8765/xhr.txt', onreadystatechange(event) { if (event.readyState === 3 && typeof event.responseText === 'string') readyStateThreeText = event.responseText; }, onload(response) {",
+      "void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: 'xhr-start', api: typeof GM_xmlhttpRequest });",
+      "try { GM_xmlhttpRequest({ url: 'http://10.0.2.2:8765/xhr.txt', onreadystatechange(event) { if (event.readyState === 3 && typeof event.responseText === 'string') readyStateThreeText = event.responseText; }, onload(response) {",
       "  const ok = response.status === 200 && response.responseText === expected && readyStateThreeText.length > 0 && expected.startsWith(readyStateThreeText);",
       "  void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: 'xhr', ok, finalText: response.responseText, stateThreeText: readyStateThreeText });",
-      "}, onerror(error) { void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: 'xhr', ok: false, error: String(error.error || 'request failed') }); } });"
+      "}, onerror(error) { void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: 'xhr', ok: false, error: String(error.error || 'request failed') }); } }); } catch (error) { void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: 'xhr', ok: false, error: String(error) }); }"
     ].join("\n")),
     makeScript("android-menu", "Android menu and DOM APIs", "run-at document-start\ngrant GM_registerMenuCommand\ngrant GM_unregisterMenuCommand\ngrant GM_addElement\ngrant GM_setClipboard", [
       "const added = GM_addElement('div', { id: 'shim-android-added', textContent: 'added' });",
