@@ -52,7 +52,10 @@ async function hasPermission(): Promise<boolean> {
 
 async function syncScripts(): Promise<void> {
   const api = getUserScriptsApi();
-  if (!api || !(await hasPermission())) {\n    lifecycleRegistrations.clear();\n    return;\n  }
+  if (!api || !(await hasPermission())) {
+    lifecycleRegistrations.clear();
+    return;
+  }
   const scripts = (await listScripts()).filter((script) => script.enabled);
   const activeIds = new Set(scripts.map((script) => script.id));
   for (const [key, command] of menuCommands) if (!activeIds.has(command.scriptId)) menuCommands.delete(key);
