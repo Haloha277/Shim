@@ -1,12 +1,41 @@
 import { describe, expect, it, vi } from "vitest";
 import { parseMetadata } from "../src/shared/metadata";
-import { createRegistration, worldIdFor, wrapDocumentBody } from "../src/background/user-script-engine";
+import { createRegistration, isUserScriptSenderAllowed, worldIdFor, wrapDocumentBody } from "../src/background/user-script-engine";
 import type { UserScript } from "../src/shared/types";
 import { attachSpaLifecycleListeners, wrapSpaExecutionForRunAt, type NavigationDetails } from "../src/background/lifecycle";
 
 function makeScript(source: string): UserScript {
   return { id: "test-script-1", source, metadata: parseMetadata(source), enabled: true, createdAt: 1, updatedAt: 1 };
 }
+describe("userscript bridge sender authorization", () => {
+  const script = makeScript("// ==UserScript==\\n// @name Restricted\\n// @match https://example.com/*\\n// @grant GM_getValue\\n// ==/UserScript==\\nGM_getValue('x');");
+  const sender = {
+    userScriptWorldId: worldIdFor(script.id), tab: { id: 4 }, frameId: 0,
+    documentId: "document-1", url: "https://example.com/page"
+  };
+
+  it("accepts only the matching enabled script world and matching page URL", () => {
+    expect(isUserScriptSenderAllowed(script, sender)).toBe(true);
+    expect(isUserScriptSenderAllowed(script, { ...sender, url: "https://evil.example/page" })).toBe(false);
+    expect(isUserScriptSenderAllowed(script, { ...sender, userScriptWorldId: "shim-another-script" })).toBe(false);
+    expect(isUserScriptSenderAllowed(script, { ...sender, tab: { id: -1 } })).toBe(false);
+    expect(isUserScriptSenderAllowed(script, { ...sender, frameId: -1 })).toBe(false);
+    expect(isUserScriptSenderAllowed(script, { ...sender, url: "javascript:alert(1)" })).toBe(false);
+    expect(isUserScriptSenderAllowed(script, { ...sender, url: undefined })).toBe(false);
+  });
+
+  it("enforces @noframes for bridge messages and ports", () => {
+    const topOnly = makeScript("// ==UserScript==\\n// @name Top only\\n// @match https://example.com/*\\n// @noframes\\n// @grant GM_getValue\\n// ==/UserScript==\\nGM_getValue('x');");
+    const frameSender = { ...sender, userScriptWorldId: worldIdFor(topOnly.id), frameId: 3 };
+    expect(isUserScriptSenderAllowed(topOnly, frameSender)).toBe(false);
+    expect(isUserScriptSenderAllowed(topOnly, { ...frameSender, frameId: 0 })).toBe(true);
+  });
+
+  it("rejects disabled scripts even if a stale world attempts to use the bridge", () => {
+    expect(isUserScriptSenderAllowed({ ...script, enabled: false }, sender)).toBe(false);
+  });
+});
+
 describe("Firefox userscript registration", () => {
   it("registers scripts in isolated USER_SCRIPT worlds and maps run-at", async () => {
     const item = makeScript("// ==UserScript==\n// @name Test\n// @match https://example.com/*\n// @run-at document-start\n// @grant none\n// ==/UserScript==\ndocument.documentElement.dataset.shim = 'ready';");
