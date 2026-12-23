@@ -193,7 +193,7 @@ function apiBootstrap(script: UserScript, values: Record<string, unknown>, resou
     lines.push("globalThis.GM_xmlhttpRequest = __shimRequest;");
     lines.push("__shimGM.xmlHttpRequest = (details) => { let handle; const promise = new Promise((resolve, reject) => { handle = __shimRequest({ ...details, onload: resolve, onerror: reject, ontimeout: reject, onabort: reject }); }); promise.abort = () => { if (handle) handle.abort(); }; return promise; };");
   }
-  lines.push("if (Object.keys(__shimGM).length) Object.defineProperty(globalThis, 'GM', { value: Object.freeze(__shimGM) });");
+  lines.push("if (Object.keys(__shimGM).length) Object.defineProperty(globalThis, 'GM', { value: Object.freeze(__shimGM), configurable: true });");
   lines.push("})();");
   return lines.join("\n");
 }
