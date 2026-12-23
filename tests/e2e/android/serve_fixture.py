@@ -1,6 +1,7 @@
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from functools import partial
 import sys
+import time
 
 class FixtureHandler(SimpleHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -19,6 +20,22 @@ class FixtureHandler(SimpleHTTPRequestHandler):
         self.send_response(204)
         self.send_header("Content-Length", "0")
         self.end_headers()
+
+    def do_GET(self):
+        if self.path == "/xhr.txt":
+            chunks = [b"Shim GM_xmlhttpRequest ", b"response text fixture.\\n"]
+            body = b"".join(chunks)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            for chunk in chunks:
+                self.wfile.write(chunk)
+                self.wfile.flush()
+                time.sleep(0.2)
+            self.log_request(200)
+            return
+        super().do_GET()
 
     def log_message(self, format, *args):
         print("%s - %s" % (self.address_string(), format % args), flush=True)
