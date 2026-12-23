@@ -32,6 +32,43 @@ export interface LifecycleRegistration {
 }
 type ApiProvider = () => UserScriptsAPI | undefined;
 
+export function wrapSpaExecutionForRunAt(
+  code: string,
+  runAt: RegisteredUserScript["runAt"]
+): string {
+  if (runAt === "document_start" || runAt === "document_body") return code;
+  if (runAt === "document_end") {
+    return [
+      "(() => {",
+      "let executed = false;",
+      "const run = () => {",
+      "if (executed) return;",
+      "executed = true;",
+      code,
+      "};",
+      "if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run, { once: true });",
+      "else run();",
+      "})();"
+    ].join("\n");
+  }
+  return [
+    "(() => {",
+    "let scheduled = false;",
+    "const schedule = () => {",
+    "if (scheduled) return;",
+    "scheduled = true;",
+    "const run = () => {",
+    code,
+    "};",
+    "if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 1000 });",
+    "else setTimeout(run, 0);",
+    "};",
+    "if (document.readyState === 'complete') schedule();",
+    "else window.addEventListener('load', schedule, { once: true });",
+    "})();"
+  ].join("\n");
+}
+
 export function attachSpaLifecycleListeners(
   navigation: LifecycleNavigationEvents,
   tabs: LifecycleTabEvents,
@@ -88,7 +125,7 @@ export function attachSpaLifecycleListeners(
         const registeredCode = registration.js[0]?.code;
         if (!registeredCode) return;
         const expectedUrl = JSON.stringify(details.url);
-        const code = "if (location.href === " + expectedUrl + ") {\n" + registeredCode + "\n}";
+        const lifecycleCode = wrapSpaExecutionForRunAt(registeredCode, registration.runAt);\n        const code = "if (location.href === " + expectedUrl + ") {\n" + lifecycleCode + "\n}";
         const target = details.documentId
           ? { tabId: details.tabId, documentIds: [details.documentId] }
           : { tabId: details.tabId, frameIds: [frameId] };
