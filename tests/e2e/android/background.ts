@@ -85,7 +85,9 @@ function hasExpectedResults(): boolean {
   return menuTest.registered && menuTest.callback && menuTest.unregistered && menuTest.addElement && menuTest.clipboard && menuTest.unsafeWindowUnavailable && menuTest.xhrResponseText &&
     has("all-frames", (item) => item.frameId === 0 && item.href.includes("lifecycle.html")) &&
     has("no-frames", (item) => item.frameId === 0) &&
-    has("document-body", (item) => item.frameId === 0 && item.bodyPresent) &&\n    has("document-end", (item) => item.frameId === 0 && item.bodyPresent && item.readyState !== "loading") &&\n    has("document-idle", (item) => item.frameId === 0 && item.bodyPresent && item.readyState === "complete") &&
+    has("document-body", (item) => item.frameId === 0 && item.bodyPresent) &&
+    has("document-end", (item) => item.frameId === 0 && item.bodyPresent && item.readyState !== "loading") &&
+    has("document-idle", (item) => item.frameId === 0 && item.bodyPresent && item.readyState === "complete") &&
     has("all-frames", (item) => item.frameId > 0 && item.href.includes("frame.html")) &&
     has("all-frames", (item) => item.frameId === 0 && item.href.includes("push=1")) &&
     has("all-frames", (item) => item.frameId === 0 && item.href.includes("replace=1")) &&
@@ -309,7 +311,9 @@ browser.runtime.onMessage.addListener(async (message) => {
   const definitions = [
     makeScript("android-all-frames", "Android all frames", "run-at document-start", reportBody("all-frames")),
     makeScript("android-no-frames", "Android noframes", "run-at document-start\nnoframes", reportBody("no-frames")),
-    makeScript("android-document-body", "Android document body", "run-at document-body", reportBody("document-body")),\n    makeScript("android-document-end", "Android document end", "run-at document-end", reportBody("document-end")),\n    makeScript("android-document-idle", "Android document idle", "run-at document-idle", reportBody("document-idle")),
+    makeScript("android-document-body", "Android document body", "run-at document-body", reportBody("document-body")),
+    makeScript("android-document-end", "Android document end", "run-at document-end", reportBody("document-end")),
+    makeScript("android-document-idle", "Android document idle", "run-at document-idle", reportBody("document-idle")),
     makeScript("android-unsafe-window", "Android unsafeWindow", "run-at document-idle\ngrant unsafeWindow", [
       "let targetAvailable = false, pageGlobalVisible = false, probeError = '';",
       "try { targetAvailable = typeof unsafeWindow === 'object'; } catch (error) { probeError = String(error); }",
