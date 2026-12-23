@@ -11,8 +11,8 @@ adb shell settings put global transition_animation_scale 0 || true
 adb shell settings put global animator_duration_scale 0 || true
 python3 tests/e2e/android/prepare_firefox_android.py
 
-python3 -m http.server 8765 --directory tests/e2e/android/fixture >/tmp/shim-fixture-1.log 2>&1 &
-python3 -m http.server 8766 --directory tests/e2e/android/fixture >/tmp/shim-fixture-2.log 2>&1 &
+python3 tests/e2e/android/serve_fixture.py 8765 >/tmp/shim-fixture-1.log 2>&1 &
+python3 tests/e2e/android/serve_fixture.py 8766 >/tmp/shim-fixture-2.log 2>&1 &
 
 npx web-ext run \
   --source-dir android-e2e-dist \
@@ -27,6 +27,8 @@ if timeout 150s python3 tests/e2e/android/drive.py; then
   adb logcat -d | grep "SHIM_ANDROID_E2E_RESULT" | tail -n 30 || true
 else
   cat /tmp/shim-web-ext-android.log || true
+  cat /tmp/shim-fixture-1.log || true
+  cat /tmp/shim-fixture-2.log || true
   adb logcat -d | tail -n 250 || true
   exit 1
 fi
