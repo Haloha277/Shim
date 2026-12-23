@@ -11,7 +11,9 @@ import type { UserScript } from "../shared/types";
 
 type ShimPermissions = {
   contains(details: { permissions?: string[]; origins?: string[] }): Promise<boolean>;
-  onAdded: { addListener(listener: (details: { permissions: string[] }) => void): void };\n  onRemoved: { addListener(listener: (details: { permissions: string[]; origins: string[] }) => void): void };\n};
+  onAdded: { addListener(listener: (details: { permissions: string[] }) => void): void };
+  onRemoved: { addListener(listener: (details: { permissions: string[]; origins: string[] }) => void): void };
+};
 const permissions = browser.permissions as unknown as ShimPermissions;
 function getUserScriptsApi(): UserScriptsAPI | undefined {
   return (browser as unknown as { userScripts?: UserScriptsAPI }).userScripts;
@@ -623,7 +625,10 @@ async function onUserScriptMessage(message: unknown, sender: UserScriptMessageSe
 
 async function initialize(): Promise<void> {
   const api = getUserScriptsApi();
-  if (!api || !(await hasPermission())) return;
+  if (!api || !(await hasPermission())) {
+    lifecycleRegistrations.clear();
+    return;
+  }
   if (!messageListenerRegistered && runtime.onUserScriptMessage) {
     runtime.onUserScriptMessage.addListener(onUserScriptMessage);
     messageListenerRegistered = true;
@@ -636,7 +641,16 @@ async function initialize(): Promise<void> {
 }
 
 browser.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && changes["shim:scripts:v1"]) scheduleSync();
+  if (area === "local" && changes["shim:scripts:v1"]) {
+    // Stop SPA reinjection from using stale enabled/source snapshots while sync is pending.
+    lifecycleRegistrations.clear();
+    scheduleSync();
+  }
+});
+permissions.onRemoved.addListener(() => {
+  // Host or userScripts permission revocation must immediately close the SPA execution path.
+  lifecycleRegistrations.clear();
+  scheduleSync();
 });
 permissions.onAdded.addListener((details) => {
   if (details.permissions.includes("userScripts")) {
