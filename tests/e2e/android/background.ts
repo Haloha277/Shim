@@ -192,7 +192,7 @@ const networkEventPorts = new Map<string, AndroidNetworkPort>();
 const onAndroidUserScriptConnect = (port: AndroidNetworkPort): void => {
   const worldId = port.sender?.userScriptWorldId;
   if (port.name !== "shim-network-events" || worldId !== "shim-android-xhr") {
-    try { port.disconnect(); } catch {}
+    try { port.disconnect(); } catch { /* Port may already be closed. */ }
     return;
   }
   port.onMessage.addListener((message) => {
