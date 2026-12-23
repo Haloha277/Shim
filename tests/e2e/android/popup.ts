@@ -11,7 +11,9 @@ button?.addEventListener("click", async () => {
   button.disabled = true;
   if (statusElement) statusElement.textContent = "Requesting Firefox userScripts permission…";
   try {
-    const granted = await permissionsApi.request({ permissions: ["userScripts"], origins: ["http://10.0.2.2/*"] });
+    const granted = await permissionsApi.request({ permissions: ["userScripts"], origins: [] });
+    const hostGranted = await permissionsApi.request({ permissions: [], origins: ["http://10.0.2.2/*"] });
+    if (!hostGranted) throw new Error("Firefox did not grant the Android XHR fixture host permission.");
     if (!granted) throw new Error("Firefox did not grant userScripts and host permissions.");
     if (clipboardButton) clipboardButton.disabled = false;
     if (statusElement) statusElement.textContent = "Script execution permission granted. Grant clipboard access in the next step.";
