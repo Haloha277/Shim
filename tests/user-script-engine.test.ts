@@ -88,15 +88,14 @@ describe("Firefox userscript registration", () => {
     expect(code).toContain("new Blob([bytes]");
     expect(() => new Function(code)).not.toThrow();
   });
-  it("wires intermediate ready-state and download-progress events through the network port", async () => {
+  it("wires intermediate ready-state and download-progress events through message polling", async () => {
     const item = makeScript("// ==UserScript==\n// @name Network progress\n// @match https://example.com/*\n// @grant GM_xmlhttpRequest\n// @connect api.example.org\n// ==/UserScript==\nGM_xmlhttpRequest({ url: 'https://api.example.org', onprogress() {}, onreadystatechange() {} });");
     const registration = await createRegistration(item, {});
     const code = registration.js[0]?.code ?? "";
-    expect(code).toContain("shim-network-events");
-    expect(code).toContain("register-network-context");
-    expect(code).toContain("network-context-ready");
-    expect(code).toContain("__shimNetworkReady.then");
+    expect(code).not.toContain("shim-network-events");
     expect(code).toContain("pollNetworkEvents");
+    expect(code).toContain("const pollOnce = () => __shimSend('pollNetworkEvents', [id])");
+    expect(code).toContain("const __shimDispatchNetworkEvent = (id, message)");
     expect(code).toContain("Userscript request event polling failed");
     expect(code).toContain("callbacks.onprogress");
     expect(code).toContain("callbacks.onreadystatechange");
@@ -131,7 +130,7 @@ describe("Firefox userscript registration", () => {
     expect(code).toContain("message[key]");
     expect(code).toContain("'responseHeaders'");
     expect(code).toContain("callback failed: onreadystatechange");
-    expect(code).toContain("const state = __shimNetworkCallbacks.get(message.requestId)");
+    expect(code).toContain("const state = __shimNetworkCallbacks.get(id)");
     expect(code).toContain("state.responseText += message.responseTextChunk");
     expect(code).toContain("event.responseText = state.responseText");
     expect(code).toContain("__shimNetworkCallbacks.set(id, { callbacks, responseText: '' })");
@@ -144,20 +143,23 @@ describe("Firefox userscript registration", () => {
     expect(code).toContain("call('error', event)");
     expect(() => new Function(code)).not.toThrow();
   });
-  it("prevents an abort before network-port readiness from dispatching the request", async () => {
+  it("allows an immediate abort after dispatching a request", async () => {
     const item = makeScript("// ==UserScript==\n// @name Early abort\n// @match https://example.com/*\n// @grant GM_xmlhttpRequest\n// ==/UserScript==\nGM_xmlhttpRequest({ url: 'https://example.com' });");
     const registration = await createRegistration(item, {});
     const code = registration.js[0]?.code ?? "";
     expect(code).toContain("let __shimAborted = false; let __shimDispatched = false");
-    expect(code).toContain("if (__shimAborted) throw new Error('The request was aborted.')");
+    expect(code).toContain("__shimDispatched = true; poll();");
     expect(code).toContain("if (__shimDispatched) void __shimSend('abortRequest', [id])");
     expect(code).toContain("if (__shimSettled || __shimAborted) return");
     expect(() => new Function(code)).not.toThrow();
   });
-  it("registers a dedicated network event port only for granted scripts", async () => {
-    const item = makeScript("// ==UserScript==\n// @name Network event port\n// @match https://example.com/*\n// @grant GM_xmlhttpRequest\n// ==/UserScript==\nGM_xmlhttpRequest({ url: 'https://example.com' });");
-    const registration = await createRegistration(item, {});
-    expect(registration.js[0]?.code).toContain("shim-network-events");
+  it("registers polling-based network events only for granted scripts", async () => {
+    const granted = makeScript("// ==UserScript==\n// @name Network event polling\n// @match https://example.com/*\n// @grant GM_xmlhttpRequest\n// ==/UserScript==\nGM_xmlhttpRequest({ url: 'https://example.com' });");
+    const registration = await createRegistration(granted, {});
+    expect(registration.js[0]?.code).toContain("pollNetworkEvents");
+    const denied = makeScript("// ==UserScript==\n// @name No network grant\n// @match https://example.com/*\n// @grant none\n// ==/UserScript==\nconsole.log('safe');");
+    const deniedRegistration = await createRegistration(denied, {});
+    expect(deniedRegistration.js[0]?.code).not.toContain("pollNetworkEvents");
   });
   it("exposes menu command APIs only when explicitly granted", async () => {
     const item = makeScript("// ==UserScript==\n// @name Menu commands\n// @match https://example.com/*\n// @grant GM_registerMenuCommand\n// @grant GM_unregisterMenuCommand\n// ==/UserScript==\nconst id = GM_registerMenuCommand('Hello', () => {}); GM_unregisterMenuCommand(id);");
