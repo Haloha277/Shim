@@ -11,8 +11,7 @@ import type { UserScript } from "../shared/types";
 
 type ShimPermissions = {
   contains(details: { permissions?: string[]; origins?: string[] }): Promise<boolean>;
-  onAdded: { addListener(listener: (details: { permissions: string[] }) => void): void };
-};
+  onAdded: { addListener(listener: (details: { permissions: string[] }) => void): void };\n  onRemoved: { addListener(listener: (details: { permissions: string[]; origins: string[] }) => void): void };\n};
 const permissions = browser.permissions as unknown as ShimPermissions;
 function getUserScriptsApi(): UserScriptsAPI | undefined {
   return (browser as unknown as { userScripts?: UserScriptsAPI }).userScripts;
@@ -51,7 +50,7 @@ async function hasPermission(): Promise<boolean> {
 
 async function syncScripts(): Promise<void> {
   const api = getUserScriptsApi();
-  if (!api || !(await hasPermission())) return;
+  if (!api || !(await hasPermission())) {\n    lifecycleRegistrations.clear();\n    return;\n  }
   const scripts = (await listScripts()).filter((script) => script.enabled);
   const activeIds = new Set(scripts.map((script) => script.id));
   for (const [key, command] of menuCommands) if (!activeIds.has(command.scriptId)) menuCommands.delete(key);
