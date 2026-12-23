@@ -228,7 +228,7 @@ const onAndroidUserScriptMessage = async (message: unknown, sender: AndroidMessa
         };
         xhr.onprogress = (event) => queue.push({ type: "progress", loaded: event.loaded, total: event.total, lengthComputable: event.lengthComputable });
         xhr.onload = () => resolve({ ...responseInfo(), responseText: xhr.responseText });
-        xhr.onerror = () => reject(new Error("XMLHttpRequest network error."));
+        xhr.onerror = () => reject(new Error("XMLHttpRequest network error: status=" + xhr.status + ", readyState=" + xhr.readyState + ", statusText=" + xhr.statusText + ", responseURL=" + xhr.responseURL));
         xhr.onabort = () => reject(new Error("XMLHttpRequest aborted."));
         xhr.send();
       });
