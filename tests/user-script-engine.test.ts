@@ -131,8 +131,10 @@ describe("Firefox userscript registration", () => {
     expect(code).toContain("message[key]");
     expect(code).toContain("'responseHeaders'");
     expect(code).toContain("callback failed: onreadystatechange");
-    expect(code).toContain("__shimResponseText += message.responseTextChunk");
-    expect(code).toContain("event.responseText = __shimResponseText");
+    expect(code).toContain("const state = __shimNetworkCallbacks.get(message.requestId)");
+    expect(code).toContain("state.responseText += message.responseTextChunk");
+    expect(code).toContain("event.responseText = state.responseText");
+    expect(code).toContain("__shimNetworkCallbacks.set(id, { callbacks, responseText: '' })");
     expect(code).toContain("call('onloadend', { type: 'loadend', readyState: 4, ...event })");
     expect(code).toContain("call('timeout', event)");
     expect(code).toContain("call('abort', event)");
