@@ -4,7 +4,7 @@ import sys
 import time
 
 class FixtureHandler(SimpleHTTPRequestHandler):
-    protocol_version = "HTTP/1.1"
+    protocol_version = "HTTP/1.0"
 
     def end_headers(self):
         # The fixture is intentionally fetched from the extension background
