@@ -150,7 +150,7 @@ async function restoreLifecycle(): Promise<void> {
           });
           try {
             const result = await api.execute(injection);
-            recordDiagnostic("execute-result", result);
+            recordDiagnostic("execute-result", result.map((item) => ({ frameId: item.frameId, documentId: item.documentId, ...(item.error ? { error: String(item.error) } : {}) })));
             return result;
           } catch (error) {
             recordDiagnostic("execute-error", String(error));
