@@ -205,7 +205,7 @@ const onAndroidUserScriptMessage = async (message: unknown, sender: AndroidMessa
   if (payload.__shim === true && payload.method === "unregisterMenuCommand" && sender.userScriptWorldId === "shim-android-menu") {
     menuTest.unregistered = true; void updateMenuTestStatus().then(maybeOpenResultsPage); return;
   }
-  if (payload.__shimAndroidMenuE2E === true && sender.userScriptWorldId === "shim-android-menu") {
+  if (payload.__shimAndroidMenuE2E === true && (sender.userScriptWorldId === "shim-android-menu" || sender.userScriptWorldId === "shim-android-unsafe-window")) {
     if (payload.type === "callback" && payload.count === 1) menuTest.callback = true;
     if (payload.type === "addElement" && payload.ok === true) menuTest.addElement = true;
     if (payload.type === "clipboard" && payload.ok === true) menuTest.clipboard = true;
