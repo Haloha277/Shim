@@ -23,7 +23,7 @@ class FixtureHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/xhr.txt":
-            chunks = [b"Shim GM_xmlhttpRequest ", b"response text fixture.\\n"]
+            chunks = [b"Shim GM_xmlhttpRequest ", b"response text fixture.\n"]
             body = b"".join(chunks)
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
