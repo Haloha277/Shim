@@ -3,7 +3,7 @@ import { shouldRewriteRedirectToGet, shouldStripAuthorizationOnRedirect } from "
 import { scriptMatches } from "../shared/matcher";
 import { isConnectAllowed } from "../shared/permissions";
 import { hostPatternsForMetadata } from "../shared/permissions";
-import { createRegistration, isGrantAllowed, worldIdFor } from "./user-script-engine";
+import { createRegistration, isGrantAllowed, isUserScriptSenderAllowed, worldIdFor } from "./user-script-engine";
 import { attachSpaLifecycleListeners } from "./lifecycle";
 import { writeClipboard } from "./clipboard";
 import type { UserScriptsAPI, UserScriptMessageSender, UserScriptPort } from "./user-script-engine";
@@ -131,7 +131,7 @@ function broadcastValueChange(
 
 function onUserScriptConnect(port: UserScriptPort): void {
   const worldId = port.sender?.userScriptWorldId;
-  if (!worldId || (port.name !== "shim-value-listeners" && port.name !== "shim-download-events")) {
+  if (!worldId || (port.name !== "shim-value-listeners" && port.name !== "shim-download-events") ||\n      typeof port.sender?.url !== "string" || !Number.isInteger(port.sender?.tab?.id) ||\n      !Number.isInteger(port.sender?.frameId)) {
     try { port.disconnect(); } catch { /* Port already closed. */ }
     return;
   }
@@ -141,7 +141,7 @@ function onUserScriptConnect(port: UserScriptPort): void {
       const payload = message as { __shim?: boolean; type?: string };
       if (payload.__shim !== true || payload.type !== "register-download-context") return;
       void listScripts().then(async (scripts) => {
-        const script = scripts.find((item) => item.enabled && worldIdFor(item.id) === worldId);
+        const script = scripts.find((item) => isUserScriptSenderAllowed(item, port.sender!));
         if (!script || !isGrantAllowed(script, "download") ||
             !(await permissions.contains({ permissions: ["downloads"] }))) {
           try { port.disconnect(); } catch { /* Port already closed. */ }
@@ -493,11 +493,11 @@ async function startDownload(
 }
 
 async function onUserScriptMessage(message: unknown, sender: UserScriptMessageSender): Promise<unknown> {
-  if (!message || typeof message !== "object" || !sender.userScriptWorldId) return undefined;
+  if (!message || typeof message !== "object" || !sender.userScriptWorldId ||\n      typeof sender.url !== "string" || !Number.isInteger(sender.tab?.id) ||\n      !Number.isInteger(sender.frameId)) return undefined;
   const payload = message as { __shim?: boolean; method?: string; args?: unknown[] };
   if (payload.__shim !== true || typeof payload.method !== "string" || !Array.isArray(payload.args)) return undefined;
   const scripts = await listScripts();
-  const script = scripts.find((item) => item.enabled && worldIdFor(item.id) === sender.userScriptWorldId);
+  const script = scripts.find((item) => isUserScriptSenderAllowed(item, sender));
   const grantMethod = payload.method === "pollNetworkEvents" ? "xmlHttpRequest" : payload.method;
   if (!script || !isGrantAllowed(script, grantMethod)) {
     throw new Error("Shim denied an undeclared userscript capability.");
