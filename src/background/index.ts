@@ -467,7 +467,7 @@ async function startDownload(
   const headers: Array<{ name: string; value: string }> = [];
   if (details.headers && typeof details.headers === "object" && !Array.isArray(details.headers)) {
     for (const [name, value] of Object.entries(details.headers as Record<string, unknown>)) {
-      if (typeof value !== "string" || /[\r\n].test(name + value)) throw new Error("Invalid download header.");
+      if (typeof value !== "string" || /[\r\n]/.test(name + value)) throw new Error("Invalid download header.");
       if (/^(cookie|authorization|proxy-authorization|host|origin|referer)$/i.test(name)) {
         throw new Error("Sensitive request headers are not permitted for GM_download.");
       }
