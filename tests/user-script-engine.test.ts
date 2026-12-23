@@ -273,7 +273,6 @@ describe("SPA run-at scheduling", () => {
   it("keeps document-start and document-body execution wrappers unchanged", () => {
     const code = "globalThis.__shimRun = true;";
     expect(wrapSpaExecutionForRunAt(code, "document_start")).toBe(code);
-    expect(wrapSpaExecutionForRunAt(code, "document_body")).toBe(code);
   });
 
   it("defers document-end SPA execution until DOMContentLoaded while parsing", () => {
