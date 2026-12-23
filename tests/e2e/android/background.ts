@@ -208,7 +208,8 @@ const onAndroidUserScriptMessage = async (message: unknown, sender: AndroidMessa
     requestEventQueues.set(key, queue);
     pendingXhrRequests.add(key);
     try {
-      const response = await fetch(details.url, { credentials: "omit", redirect: "error", mode: "cors" });
+      const response = await fetch(details.url, { credentials: "omit", redirect: "error", mode: "cors", signal: AbortSignal.timeout(5000) });
+      recordDiagnostic("xhr-fetch-response", { status: response.status, url: response.url, body: Boolean(response.body) });
       const responseHeaders: string[] = [];
       response.headers.forEach((value, name) => responseHeaders.push(name + ": " + value));
       const responseInfo = {
@@ -232,6 +233,7 @@ const onAndroidUserScriptMessage = async (message: unknown, sender: AndroidMessa
         }
       }
       responseText += decoder.decode();
+      recordDiagnostic("xhr-fetch-complete", { length: responseText.length });
       return { readyState: 4, ...responseInfo, responseText, response: responseText };
     } catch (error) {
       recordDiagnostic("xhr-fetch-error", String(error));
