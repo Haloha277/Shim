@@ -23,6 +23,12 @@
       location.hash = "shim-hash";
       route.textContent = location.href;
     }, 5400);
+    setTimeout(() => history.back(), 7200);
+    setTimeout(() => history.forward(), 9000);
+    setTimeout(() => {
+      for (let i = 1; i <= 4; i += 1) history.pushState({ rapid: i }, "", "?rapid=" + i);
+      route.textContent = location.href;
+    }, 10800);
   </script>
 <script>window.__shimPageGlobalProbe = 'from-page-world';</script>
 </body>
