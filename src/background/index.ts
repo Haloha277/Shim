@@ -131,7 +131,9 @@ function broadcastValueChange(
 
 function onUserScriptConnect(port: UserScriptPort): void {
   const worldId = port.sender?.userScriptWorldId;
-  if (!worldId || (port.name !== "shim-value-listeners" && port.name !== "shim-download-events") ||\n      typeof port.sender?.url !== "string" || !Number.isInteger(port.sender?.tab?.id) ||\n      !Number.isInteger(port.sender?.frameId)) {
+  if (!worldId || (port.name !== "shim-value-listeners" && port.name !== "shim-download-events") ||
+      typeof port.sender?.url !== "string" || !Number.isInteger(port.sender?.tab?.id) ||
+      !Number.isInteger(port.sender?.frameId)) {
     try { port.disconnect(); } catch { /* Port already closed. */ }
     return;
   }
@@ -163,7 +165,7 @@ function onUserScriptConnect(port: UserScriptPort): void {
         typeof payload.contextId !== "string" || payload.contextId.length > 128) return;
     const contextId = payload.contextId;
     void listScripts().then((scripts) => {
-      const script = scripts.find((item) => item.enabled && worldIdFor(item.id) === worldId);
+      const script = scripts.find((item) => isUserScriptSenderAllowed(item, port.sender!));
       if (!script || !isGrantAllowed(script, "addValueChangeListener")) {
         try { port.disconnect(); } catch { /* Port already closed. */ }
         return;
@@ -364,7 +366,8 @@ async function performXmlHttpRequest(
     response.headers.forEach((value, name) => responseHeaders.push(name + ": " + value));
     const responseEvent = {
       status: response.status, statusText: response.statusText, finalUrl: currentUrl.href,
-      responseHeaders: responseHeaders.join("\r\n"),
+      responseHeaders: responseHeaders.join("\r
+"),
       ...(details.context === undefined ? {} : { context: details.context })
     };
     emitNetworkEvent(worldId, requestId, { type: "request-state", readyState: 2, ...responseEvent });
@@ -465,7 +468,8 @@ async function startDownload(
   const headers: Array<{ name: string; value: string }> = [];
   if (details.headers && typeof details.headers === "object" && !Array.isArray(details.headers)) {
     for (const [name, value] of Object.entries(details.headers as Record<string, unknown>)) {
-      if (typeof value !== "string" || /[\\r\\n]/.test(name + value)) throw new Error("Invalid download header.");
+      if (typeof value !== "string" || /[\\r\
+]/.test(name + value)) throw new Error("Invalid download header.");
       if (/^(cookie|authorization|proxy-authorization|host|origin|referer)$/i.test(name)) {
         throw new Error("Sensitive request headers are not permitted for GM_download.");
       }
@@ -493,7 +497,9 @@ async function startDownload(
 }
 
 async function onUserScriptMessage(message: unknown, sender: UserScriptMessageSender): Promise<unknown> {
-  if (!message || typeof message !== "object" || !sender.userScriptWorldId ||\n      typeof sender.url !== "string" || !Number.isInteger(sender.tab?.id) ||\n      !Number.isInteger(sender.frameId)) return undefined;
+  if (!message || typeof message !== "object" || !sender.userScriptWorldId ||
+      typeof sender.url !== "string" || !Number.isInteger(sender.tab?.id) ||
+      !Number.isInteger(sender.frameId)) return undefined;
   const payload = message as { __shim?: boolean; method?: string; args?: unknown[] };
   if (payload.__shim !== true || typeof payload.method !== "string" || !Array.isArray(payload.args)) return undefined;
   const scripts = await listScripts();
