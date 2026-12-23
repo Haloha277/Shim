@@ -30,7 +30,8 @@ const activeRequests = new Map<string, AbortController>();
 const cancelledRequests = new Set<string>();
 const activeDownloads = new Map<string, { downloadId: number; scriptId: string; worldId: string; requestId: string }>();
 const downloadEventPorts = new Map<UserScriptPort, { scriptId: string; worldId: string }>();
-const networkEventPorts = new Map<UserScriptPort, { scriptId: string; worldId: string }>();
+const requestEventQueues = new Map<string, Array<Record<string, unknown>>>();
+const requestEventKey = (worldId: string, requestId: string): string => worldId + ":" + requestId;
 type MenuCommand = { tabId: number; scriptId: string; worldId: string; commandId: string; caption: string; title?: string; accessKey?: string; documentId?: string };
 const menuCommands = new Map<string, MenuCommand>();
 const menuCommandKey = (tabId: number, scriptId: string, commandId: string): string => tabId + ":" + scriptId + ":" + commandId;
@@ -126,29 +127,8 @@ function broadcastValueChange(
 
 function onUserScriptConnect(port: UserScriptPort): void {
   const worldId = port.sender?.userScriptWorldId;
-  if (!worldId || (port.name !== "shim-value-listeners" && port.name !== "shim-download-events" && port.name !== "shim-network-events")) {
+  if (!worldId || (port.name !== "shim-value-listeners" && port.name !== "shim-download-events")) {
     try { port.disconnect(); } catch { /* Port already closed. */ }
-    return;
-  }
-  if (port.name === "shim-network-events") {
-    port.onMessage.addListener((message) => {
-      if (!message || typeof message !== "object") return;
-      const payload = message as { __shim?: boolean; type?: string };
-      if (payload.__shim !== true || payload.type !== "register-network-context") return;
-      void listScripts().then((scripts) => {
-        const script = scripts.find((item) => item.enabled && worldIdFor(item.id) === worldId);
-        if (!script || !isGrantAllowed(script, "xmlHttpRequest")) {
-          try { port.disconnect(); } catch { /* Port already closed. */ }
-          return;
-        }
-        networkEventPorts.set(port, { scriptId: script.id, worldId });
-        try { port.postMessage({ __shim: true, type: "network-context-ready" }); } catch { networkEventPorts.delete(port); }
-      }).catch((error: unknown) => {
-        console.error("[Shim] Could not register a network event port:", error);
-        try { port.disconnect(); } catch { /* Port already closed. */ }
-      });
-    });
-    port.onDisconnect.addListener(() => networkEventPorts.delete(port));
     return;
   }
   if (port.name === "shim-download-events") {
@@ -214,11 +194,13 @@ downloadsApi?.onChanged?.addListener((delta) => {
 });
 
 function emitNetworkEvent(worldId: string, requestId: string, event: Record<string, unknown>): void {
-  for (const [port, context] of networkEventPorts) {
-    if (context.worldId !== worldId) continue;
-    try { port.postMessage({ __shim: true, requestId, ...event }); }
-    catch { networkEventPorts.delete(port); }
+  const key = requestEventKey(worldId, requestId);
+  let queue = requestEventQueues.get(key);
+  if (!queue) {
+    queue = [];
+    requestEventQueues.set(key, queue);
   }
+  if (queue.length < 512) queue.push(event);
 }
 
 function decodeRequestBase64(encoded: string): Uint8Array {
@@ -512,7 +494,8 @@ async function onUserScriptMessage(message: unknown, sender: UserScriptMessageSe
   if (payload.__shim !== true || typeof payload.method !== "string" || !Array.isArray(payload.args)) return undefined;
   const scripts = await listScripts();
   const script = scripts.find((item) => item.enabled && worldIdFor(item.id) === sender.userScriptWorldId);
-  if (!script || !isGrantAllowed(script, payload.method)) {
+  const grantMethod = payload.method === "pollNetworkEvents" ? "xmlHttpRequest" : payload.method;
+  if (!script || !isGrantAllowed(script, grantMethod)) {
     throw new Error("Shim denied an undeclared userscript capability.");
   }
   const first = payload.args[0];
@@ -594,6 +577,16 @@ async function onUserScriptMessage(message: unknown, sender: UserScriptMessageSe
         ? payload.args[1] as { active?: boolean }
         : {};
       return browser.tabs.create({ url: url.href, active: options.active !== false });
+    }
+    case "pollNetworkEvents": {
+      if (typeof first !== "string" || first.length > 128) throw new Error("Invalid request ID.");
+      const key = requestEventKey(sender.userScriptWorldId, first);
+      const queue = requestEventQueues.get(key);
+      const events = queue ? queue.splice(0) : [];
+      if (queue && queue.length === 0 && !activeRequests.has(key) && !cancelledRequests.has(key)) {
+        requestEventQueues.delete(key);
+      }
+      return events;
     }
     case "xmlHttpRequest": {
       if (typeof first !== "string" || first.length > 128) throw new Error("Invalid request ID.");
