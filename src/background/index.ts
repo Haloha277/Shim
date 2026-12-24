@@ -693,6 +693,11 @@ permissions.onRemoved.addListener(() => {
 permissions.onAdded.addListener((details) => {
   if (details.permissions.includes("userScripts")) {
     void initialize().catch((error: unknown) => console.error("[Shim] Initialization failed:", error));
+    return;
+  }
+  // Newly granted host origins may make previously skipped scripts eligible.
+  if (details.origins.length > 0) {
+    void scheduleSync().catch((error: unknown) => console.error("[Shim] Permission sync failed:", error));
   }
 });
 browser.runtime.onInstalled.addListener(() => {
