@@ -11,7 +11,7 @@ import type { UserScript } from "../shared/types";
 
 type ShimPermissions = {
   contains(details: { permissions?: string[]; origins?: string[] }): Promise<boolean>;
-  onAdded: { addListener(listener: (details: { permissions: string[] }) => void): void };
+  onAdded: { addListener(listener: (details: { permissions: string[]; origins: string[] }) => void): void };
   onRemoved: { addListener(listener: (details: { permissions: string[]; origins: string[] }) => void): void };
 };
 const permissions = browser.permissions as unknown as ShimPermissions;
