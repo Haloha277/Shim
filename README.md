@@ -22,7 +22,7 @@ Not yet at Tampermonkey parity:
 - Full `GM_xmlhttpRequest` compatibility (upload progress, response streaming, complete callback semantics) and real Firefox integration tests.
 - Cloud sync.
 - Advanced editor with syntax highlighting, tabs, and metadata editor.
-- Per-site menu, logs, diagnostics, and Firefox Android integration tests.
+- Per-site menu, logs, and diagnostics; physical-device Firefox Android validation and Android-specific UI polish.
 
 `GM_xmlhttpRequest` currently supports text, JSON, ArrayBuffer, and Blob response types with a 5 MB response limit. It supports timeout and manual-abort callbacks, `onloadstart` / `onloadend`, intermediate ready states 1–3, and download progress events when the response stream provides chunks. A registration handshake prevents requests from racing network-event listener setup. Ready state 4 is delivered with the final response. The modern Promise rejects on network errors, timeout, and abort. Upload progress and response streaming to userscript code remain unsupported. The listed GM APIs are an initial compatibility layer and still require real-world Firefox integration tests before they can be considered fully compatible.
 
@@ -96,4 +96,5 @@ npm run package:firefox
 - [x] Encrypted backup and restore (AES-256-GCM with PBKDF2-SHA256; restored scripts disabled by default)
 - [ ] Advanced editor, syntax highlighting, and tabs
 - [ ] Per-site menu, logs, and diagnostics
-- [ ] Firefox Android UI and integration testing
+- [x] Automated Firefox Android lifecycle E2E on an API 35 emulator
+- [ ] Physical-device Firefox Android validation and Android-specific UI polish
