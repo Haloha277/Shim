@@ -54,11 +54,27 @@ async function hasPermission(): Promise<boolean> {
 async function syncScripts(generation: number): Promise<void> {
   const isCurrent = (): boolean => generation === syncGeneration;
   const api = getUserScriptsApi();
-  if (!api || !(await hasPermission())) {
+  if (!api) {
     if (isCurrent()) lifecycleRegistrations.clear();
     return;
   }
   if (!isCurrent()) return;
+
+  // Remove the previous browser-side snapshot before awaiting permissions,
+  // dependency downloads, or storage reads. Otherwise a disabled or edited
+  // script can continue running while its replacement is being prepared.
+  try {
+    await api.unregister();
+  } catch (error) {
+    // Permission revocation can make unregister unavailable. Suppress only
+    // when the execution permission is actually gone; preserve real API errors.
+    if (await hasPermission()) throw error;
+  }
+  lifecycleRegistrations.clear();
+  if (!isCurrent()) return;
+  if (!(await hasPermission())) return;
+  if (!isCurrent()) return;
+
   const scripts = (await listScripts()).filter((script) => script.enabled);
   if (!isCurrent()) return;
   const activeIds = new Set(scripts.map((script) => script.id));
@@ -93,9 +109,6 @@ async function syncScripts(generation: number): Promise<void> {
       await api.configureWorld({ worldId: worldIdFor(script.id), messaging: true });
     }
   }
-  if (!isCurrent()) return;
-  await api.unregister();
-  lifecycleRegistrations.clear();
   if (!isCurrent()) return;
   if (registrations.length) await api.register(registrations);
   if (!isCurrent()) {
