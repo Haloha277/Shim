@@ -14,16 +14,17 @@ function createHarness() {
       removeListener: (listener) => { if (removed === listener) removed = undefined; }
     }
   };
+  const order: string[] = [];
   const callbacks = {
     initialize: vi.fn(),
-    scheduleSync: vi.fn(),
-    invalidateLifecycle: vi.fn()
+    scheduleSync: vi.fn(() => { order.push("scheduleSync"); }),
+    invalidateLifecycle: vi.fn(() => { order.push("invalidateLifecycle"); })
   };
   const detach = attachPermissionSyncListeners(events, callbacks);
   return {
-    callbacks, detach,
+    callbacks, detach, order,
     add: (details: PermissionChangeDetails) => added?.(details),
-    remove: () => removed?.({})
+    remove: (details: PermissionChangeDetails) => removed?.(details)
   };
 }
 
@@ -51,11 +52,26 @@ describe("permission lifecycle synchronization", () => {
     expect(h.callbacks.scheduleSync).not.toHaveBeenCalled();
   });
 
-  it("invalidates SPA lifecycle registrations before syncing after revocation", () => {
+  it("invalidates SPA lifecycle registrations before syncing after userScripts revocation", () => {
     const h = createHarness();
-    h.remove();
+    h.remove({ permissions: ["userScripts"] });
     expect(h.callbacks.invalidateLifecycle).toHaveBeenCalledOnce();
     expect(h.callbacks.scheduleSync).toHaveBeenCalledOnce();
+    expect(h.order).toEqual(["invalidateLifecycle", "scheduleSync"]);
+  });
+
+  it("resynchronizes when a granted host origin is revoked", () => {
+    const h = createHarness();
+    h.remove({ origins: ["https://example.com/*"] });
+    expect(h.callbacks.invalidateLifecycle).toHaveBeenCalledOnce();
+    expect(h.callbacks.scheduleSync).toHaveBeenCalledOnce();
+  });
+
+  it("does not tear down userscripts when an unrelated permission is revoked", () => {
+    const h = createHarness();
+    h.remove({ permissions: ["downloads"] });
+    expect(h.callbacks.invalidateLifecycle).not.toHaveBeenCalled();
+    expect(h.callbacks.scheduleSync).not.toHaveBeenCalled();
   });
 
   it("detaches listeners without leaving stale callbacks active", () => {
