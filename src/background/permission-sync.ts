@@ -21,7 +21,10 @@ export function attachPermissionSyncListeners(
     invalidateLifecycle(): void;
   }
 ): () => void {
-  const onRemoved = (): void => {
+  const onRemoved = (details: PermissionChangeDetails): void => {
+    const executionPermissionRemoved = details.permissions?.includes("userScripts") ?? false;
+    const hostPermissionRemoved = (details.origins?.length ?? 0) > 0;
+    if (!executionPermissionRemoved && !hostPermissionRemoved) return;
     callbacks.invalidateLifecycle();
     void callbacks.scheduleSync();
   };
