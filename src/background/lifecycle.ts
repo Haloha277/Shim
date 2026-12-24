@@ -77,8 +77,17 @@ export function attachSpaLifecycleListeners(
 ): () => void {
   const inFlight = new Set<string>();
   const lastUrlByFrameAndScript = new Map<string, string>();
+  const epochByFrame = new Map<string, number>();
+  let disposed = false;
+  const frameKey = (tabId: number, frameId: number): string => tabId + ":" + frameId;
+  const epochFor = (tabId: number, frameId: number): number => epochByFrame.get(frameKey(tabId, frameId)) ?? 0;
+  const advanceFrameEpoch = (tabId: number, frameId: number): void => {
+    const key = frameKey(tabId, frameId);
+    epochByFrame.set(key, (epochByFrame.get(key) ?? 0) + 1);
+  };
 
   const clearFrame = (tabId: number, frameId: number): void => {
+    advanceFrameEpoch(tabId, frameId);
     const prefix = tabId + ":" + frameId + ":";
     for (const key of lastUrlByFrameAndScript.keys()) {
       if (key.startsWith(prefix)) lastUrlByFrameAndScript.delete(key);
@@ -90,17 +99,24 @@ export function attachSpaLifecycleListeners(
   };
   const onTabRemoved = (tabId: number): void => {
     const prefix = tabId + ":";
+    for (const key of epochByFrame.keys()) {
+      if (key.startsWith(prefix)) epochByFrame.set(key, (epochByFrame.get(key) ?? 0) + 1);
+    }
+    for (const key of lastUrlByFrameAndScript.keys()) {
+      if (key.startsWith(prefix)) lastUrlByFrameAndScript.delete(key);
+    }
+
     for (const key of lastUrlByFrameAndScript.keys()) {
       if (key.startsWith(prefix)) lastUrlByFrameAndScript.delete(key);
     }
   };
 
   const onNavigation = (details: NavigationDetails): void => {
-    void handleNavigation(details);
+    if (!disposed) void handleNavigation(details);
   };
 
   async function handleNavigation(details: NavigationDetails): Promise<void> {
-    if (details.tabId < 0 || !details.url ||
+    if (disposed || details.tabId < 0 || !details.url ||
         (details.documentLifecycle && details.documentLifecycle !== "active")) return;
     let parsed: URL;
     try { parsed = new URL(details.url); } catch { return; }
@@ -109,6 +125,7 @@ export function attachSpaLifecycleListeners(
     const api = getApi();
     if (!api?.execute) return;
     const frameId = details.frameId;
+    const frameEpoch = epochFor(details.tabId, frameId);
     const candidates = [...getRegistrations()].filter(({ script }) =>
       script.enabled && (!script.metadata.noframes || frameId === 0) &&
       scriptMatches(script.metadata, details.url)
@@ -118,7 +135,7 @@ export function attachSpaLifecycleListeners(
       const frameScriptKey = [details.tabId, frameId, script.id].join(":");
       if (lastUrlByFrameAndScript.get(frameScriptKey) === details.url) return;
       lastUrlByFrameAndScript.set(frameScriptKey, details.url);
-      const inFlightKey = frameScriptKey + ":" + (details.documentId || "frame") + ":" + details.url;
+      const inFlightKey = frameScriptKey + ":" + frameEpoch + ":" + (details.documentId || "frame") + ":" + details.url;
       if (inFlight.has(inFlightKey)) return;
       inFlight.add(inFlightKey);
       try {
@@ -141,11 +158,11 @@ export function attachSpaLifecycleListeners(
             console.warn("[Shim] SPA userscript injection failed:", script.metadata.name, result.error);
           }
         }
-        if (injectionFailed && lastUrlByFrameAndScript.get(frameScriptKey) === details.url) {
+        if (injectionFailed && epochFor(details.tabId, frameId) === frameEpoch && lastUrlByFrameAndScript.get(frameScriptKey) === details.url) {
           lastUrlByFrameAndScript.delete(frameScriptKey);
         }
       } catch (error) {
-        if (lastUrlByFrameAndScript.get(frameScriptKey) === details.url) {
+        if (epochFor(details.tabId, frameId) === frameEpoch && lastUrlByFrameAndScript.get(frameScriptKey) === details.url) {
           lastUrlByFrameAndScript.delete(frameScriptKey);
         }
         console.warn("[Shim] SPA lifecycle injection failed:", script.metadata.name, error);
@@ -161,11 +178,14 @@ export function attachSpaLifecycleListeners(
   tabs.onRemoved.addListener(onTabRemoved);
 
   return () => {
+    if (disposed) return;
+    disposed = true;
     navigation.onHistoryStateUpdated.removeListener?.(onNavigation);
     navigation.onReferenceFragmentUpdated.removeListener?.(onNavigation);
     navigation.onCommitted.removeListener?.(onCommitted);
     tabs.onRemoved.removeListener?.(onTabRemoved);
     inFlight.clear();
     lastUrlByFrameAndScript.clear();
+    epochByFrame.clear();
   };
 }
