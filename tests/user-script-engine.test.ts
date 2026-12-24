@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { parseMetadata } from "../src/shared/metadata";
-import { createRegistration, isUserScriptSenderAllowed, worldIdFor, wrapDocumentBody } from "../src/background/user-script-engine";
+import { createRegistration, isBridgeGrantAllowed, isUserScriptSenderAllowed, worldIdFor, wrapDocumentBody } from "../src/background/user-script-engine";
 import type { UserScript } from "../src/shared/types";
 import { attachSpaLifecycleListeners, wrapSpaExecutionForRunAt, type NavigationDetails } from "../src/background/lifecycle";
 
@@ -12,6 +12,27 @@ describe("userscript world identifiers", () => {
     expect(worldIdFor("script/a")).not.toBe(worldIdFor("script?a"));
     expect(worldIdFor("script-a")).not.toBe(worldIdFor("script_a"));
     expect(worldIdFor("脚本-1")).toBe(worldIdFor("脚本-1"));
+  });
+});
+
+
+describe("userscript bridge internal grant authorization", () => {
+  it("allows XHR polling and abort only when GM_xmlhttpRequest is granted", () => {
+    const granted = makeScript("// ==UserScript==\\n// @name XHR\\n// @match https://example.com/*\\n// @grant GM_xmlhttpRequest\\n// ==/UserScript==\\n");
+    const denied = makeScript("// ==UserScript==\\n// @name No XHR\\n// @match https://example.com/*\\n// @grant GM_getValue\\n// ==/UserScript==\\n");
+
+    expect(isBridgeGrantAllowed(granted, "pollNetworkEvents")).toBe(true);
+    expect(isBridgeGrantAllowed(granted, "abortRequest")).toBe(true);
+    expect(isBridgeGrantAllowed(denied, "pollNetworkEvents")).toBe(false);
+    expect(isBridgeGrantAllowed(denied, "abortRequest")).toBe(false);
+  });
+
+  it("allows download abort only when GM_download is granted", () => {
+    const granted = makeScript("// ==UserScript==\\n// @name Download\\n// @match https://example.com/*\\n// @grant GM_download\\n// ==/UserScript==\\n");
+    const denied = makeScript("// ==UserScript==\\n// @name No download\\n// @match https://example.com/*\\n// @grant GM_getValue\\n// ==/UserScript==\\n");
+
+    expect(isBridgeGrantAllowed(granted, "abortDownload")).toBe(true);
+    expect(isBridgeGrantAllowed(denied, "abortDownload")).toBe(false);
   });
 });
 
