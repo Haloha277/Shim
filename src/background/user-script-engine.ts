@@ -72,7 +72,9 @@ const MODERN: Record<string, string> = {
   registerMenuCommand: "GM.registerMenuCommand", unregisterMenuCommand: "GM.unregisterMenuCommand"
 };
 export function worldIdFor(id: string): string {
-  return "shim-" + id.replace(/[^a-zA-Z0-9-]/g, "-");
+  // Encode every Unicode code point instead of replacing punctuation with "-",
+  // which could make distinct script IDs share the same privileged JS world.
+  return "shim-" + Array.from(id, (character) => character.codePointAt(0)!.toString(16)).join("-");
 }
 function hasGrant(metadata: UserScriptMetadata, legacy: string, modern?: string): boolean {
   return metadata.grants.includes(legacy) || Boolean(modern && metadata.grants.includes(modern));
