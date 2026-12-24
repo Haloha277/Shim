@@ -1,5 +1,5 @@
 import { attachSpaLifecycleListeners, type LifecycleRegistration } from "../../../src/background/lifecycle";
-import { createRegistration, type UserScriptsAPI } from "../../../src/background/user-script-engine";
+import { createRegistration, worldIdFor, type UserScriptsAPI } from "../../../src/background/user-script-engine";
 import { parseMetadata } from "../../../src/shared/metadata";
 import { writeClipboard } from "../../../src/background/clipboard";
 import { isConnectAllowed } from "../../../src/shared/permissions";
@@ -192,7 +192,7 @@ const requestEventKey = (worldId: string, requestId: string): string => worldId 
 const onAndroidUserScriptMessage = async (message: unknown, sender: AndroidMessageSender): Promise<unknown> => {
   if (!message || typeof message !== "object") return;
   const payload = message as { __shim?: boolean; method?: string; args?: unknown[]; __shimAndroidMenuE2E?: boolean; type?: string; count?: number; ok?: boolean; targetAvailable?: boolean; pageGlobalVisible?: boolean; probeError?: string; api?: string; script?: string; finalText?: string; stateThreeText?: string; error?: string };
-  if (payload.__shim === true && payload.method === "pollNetworkEvents" && sender.userScriptWorldId === "shim-android-xhr") {
+  if (payload.__shim === true && payload.method === "pollNetworkEvents" && sender.userScriptWorldId === worldIdFor("android-xhr")) {
     const requestId = payload.args?.[0];
     if (typeof requestId !== "string") throw new Error("Invalid Android XHR poll request ID.");
     const key = requestEventKey(sender.userScriptWorldId, requestId);
@@ -201,10 +201,10 @@ const onAndroidUserScriptMessage = async (message: unknown, sender: AndroidMessa
     if (queue && queue.length === 0 && !pendingXhrRequests.has(key)) requestEventQueues.delete(key);
     return events;
   }
-  if (payload.__shim === true && payload.method === "xmlHttpRequest" && sender.userScriptWorldId === "shim-android-xhr") {
+  if (payload.__shim === true && payload.method === "xmlHttpRequest" && sender.userScriptWorldId === worldIdFor("android-xhr")) {
     const requestId = payload.args?.[0];
     const details = payload.args?.[1] as { url?: unknown } | undefined;
-    const registration = activeRegistrations.find((item) => item.registration.worldId === "shim-android-xhr");
+    const registration = activeRegistrations.find((item) => item.registration.worldId === worldIdFor("android-xhr"));
     if (typeof requestId !== "string" || typeof details?.url !== "string" || !registration ||
         !isConnectAllowed(registration.script.metadata, details.url)) {
       throw new Error("Android XHR harness denied the request.");
@@ -247,11 +247,11 @@ const onAndroidUserScriptMessage = async (message: unknown, sender: AndroidMessa
       pendingXhrRequests.delete(key);
     }
   }
-  if (payload.__shim === true && payload.method === "setClipboard" && sender.userScriptWorldId === "shim-android-menu") {
+  if (payload.__shim === true && payload.method === "setClipboard" && sender.userScriptWorldId === worldIdFor("android-menu")) {
     await writeClipboard(payload.args?.[0] as string, payload.args?.[1], browser.permissions, navigator.clipboard);
     return true;
   }
-  if (payload.__shim === true && payload.method === "registerMenuCommand" && sender.userScriptWorldId === "shim-android-menu") {
+  if (payload.__shim === true && payload.method === "registerMenuCommand" && sender.userScriptWorldId === worldIdFor("android-menu")) {
     const tabId = sender.tab?.id, id = payload.args?.[0];
     if (Number.isInteger(tabId) && (typeof id === "string" || typeof id === "number")) {
       menuTest.registered = true;
@@ -268,10 +268,10 @@ const onAndroidUserScriptMessage = async (message: unknown, sender: AndroidMessa
     }
     return;
   }
-  if (payload.__shim === true && payload.method === "unregisterMenuCommand" && sender.userScriptWorldId === "shim-android-menu") {
+  if (payload.__shim === true && payload.method === "unregisterMenuCommand" && sender.userScriptWorldId === worldIdFor("android-menu")) {
     menuTest.unregistered = true; void updateMenuTestStatus().then(maybeOpenResultsPage); return;
   }
-  if (payload.__shimAndroidMenuE2E === true && (sender.userScriptWorldId === "shim-android-menu" || sender.userScriptWorldId === "shim-android-unsafe-window" || sender.userScriptWorldId === "shim-android-xhr")) {
+  if (payload.__shimAndroidMenuE2E === true && (sender.userScriptWorldId === worldIdFor("android-menu") || sender.userScriptWorldId === worldIdFor("android-unsafe-window") || sender.userScriptWorldId === worldIdFor("android-xhr"))) {
     if (payload.type === "script-error") recordDiagnostic("userscript-error", { script: payload.script, error: payload.error, worldId: sender.userScriptWorldId });
     if (payload.type === "callback" && payload.count === 1) menuTest.callback = true;
     if (payload.type === "addElement" && payload.ok === true) menuTest.addElement = true;
