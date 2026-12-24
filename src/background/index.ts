@@ -5,6 +5,7 @@ import { isConnectAllowed } from "../shared/permissions";
 import { hostPatternsForMetadata } from "../shared/permissions";
 import { createRegistration, isGrantAllowed, isUserScriptSenderAllowed, worldIdFor } from "./user-script-engine";
 import { attachSpaLifecycleListeners } from "./lifecycle";
+import { attachPermissionSyncListeners } from "./permission-sync";
 import { writeClipboard } from "./clipboard";
 import type { UserScriptsAPI, UserScriptMessageSender, UserScriptPort } from "./user-script-engine";
 import type { UserScript } from "../shared/types";
@@ -685,20 +686,11 @@ browser.storage.onChanged.addListener((changes, area) => {
     scheduleSync();
   }
 });
-permissions.onRemoved.addListener(() => {
-  // Host or userScripts permission revocation must immediately close the SPA execution path.
-  lifecycleRegistrations.clear();
-  scheduleSync();
-});
-permissions.onAdded.addListener((details) => {
-  if (details.permissions?.includes("userScripts")) {
-    void initialize().catch((error: unknown) => console.error("[Shim] Initialization failed:", error));
-    return;
-  }
-  // Newly granted host origins may make previously skipped scripts eligible.
-  if ((details.origins?.length ?? 0) > 0) {
-    void scheduleSync().catch((error: unknown) => console.error("[Shim] Permission sync failed:", error));
-  }
+attachPermissionSyncListeners(permissions, {
+  initialize: () => initialize().catch((error: unknown) => console.error("[Shim] Initialization failed:", error)),
+  scheduleSync: () => scheduleSync().catch((error: unknown) => console.error("[Shim] Permission sync failed:", error)),
+  // Revocation must immediately close the SPA execution path, before async sync begins.
+  invalidateLifecycle: () => lifecycleRegistrations.clear()
 });
 browser.runtime.onInstalled.addListener(() => {
   void initialize().catch((error: unknown) => console.error("[Shim] Initialization failed:", error));
