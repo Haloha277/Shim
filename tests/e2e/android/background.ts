@@ -54,7 +54,9 @@ function makeScript(id: string, name: string, directives: string, body: string):
     ...directives.split("\n").filter(Boolean).map((line) => "// @" + line),
 
     "// ==/UserScript==",
-    body
+    "try {",
+    body,
+    "} catch (error) { void browser.runtime.sendMessage({ __shimAndroidMenuE2E: true, type: \"script-error\", script: " + JSON.stringify(id) + ", error: String(error) }); }"
   ].join("\n");
   return {
     id,
@@ -270,6 +272,7 @@ const onAndroidUserScriptMessage = async (message: unknown, sender: AndroidMessa
     menuTest.unregistered = true; void updateMenuTestStatus().then(maybeOpenResultsPage); return;
   }
   if (payload.__shimAndroidMenuE2E === true && (sender.userScriptWorldId === "shim-android-menu" || sender.userScriptWorldId === "shim-android-unsafe-window" || sender.userScriptWorldId === "shim-android-xhr")) {
+    if (payload.type === "script-error") recordDiagnostic("userscript-error", { script: payload.script, error: payload.error, worldId: sender.userScriptWorldId });
     if (payload.type === "callback" && payload.count === 1) menuTest.callback = true;
     if (payload.type === "addElement" && payload.ok === true) menuTest.addElement = true;
     if (payload.type === "clipboard" && payload.ok === true) menuTest.clipboard = true;
