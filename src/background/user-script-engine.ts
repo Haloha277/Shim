@@ -397,3 +397,14 @@ export function isGrantAllowed(script: UserScript, method: string): boolean {
   const modern = MODERN[method];
   return Boolean(legacy && hasGrant(script.metadata, legacy, modern));
 }
+
+const BRIDGE_GRANT_METHODS: Record<string, string> = {
+  pollNetworkEvents: "xmlHttpRequest",
+  abortRequest: "xmlHttpRequest",
+  abortDownload: "download"
+};
+
+/** Checks the declared GM grant for both public APIs and their internal bridge operations. */
+export function isBridgeGrantAllowed(script: UserScript, method: string): boolean {
+  return isGrantAllowed(script, BRIDGE_GRANT_METHODS[method] ?? method);
+}
