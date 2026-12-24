@@ -21,7 +21,7 @@ Shim is a Firefox-first userscript manager for installing, organizing, and runni
 
 Security is designed around least privilege: script execution and site access require user permission, scripts run in separate isolated worlds, and privileged GM APIs are checked against each script's declared grants. Remote @require and @resource files are restricted to HTTPS and support optional integrity verification.
 
-Shim is under active development. Its GM API compatibility is still incomplete, and Firefox Desktop/Android integration testing is ongoing. It should not be described as fully Tampermonkey-compatible.
+Shim is under active development. Its GM API compatibility is still incomplete. Firefox Android lifecycle integration tests pass in CI against Firefox Nightly on an Android API 35 emulator; physical-device validation remains pending. It should not be described as fully Tampermonkey-compatible.
 
 Support email:
 [Leave blank until a dedicated support address is chosen.]
@@ -49,7 +49,7 @@ Build commands (run from the repository root):
 6. npx web-ext lint --source-dir dist
 7. npm run package:firefox
 
-Vite emits the Firefox manifest and bundles the extension entry points into dist/. The web-ext command packages the dist/ directory. The GitHub Actions workflow runs the same checks and creates ZIP/XPI developer artifacts.
+Vite emits the Firefox manifest and bundles the extension entry points into dist/. The web-ext command packages the dist/ directory. The GitHub Actions workflow runs the same checks and creates ZIP/XPI developer artifacts. A separate Firefox Android lifecycle workflow installs Firefox Nightly on an API 35 Android emulator and verifies document-start/body/end/idle timing, iframe and noframes behavior, SPA history/hash navigation, isolated-world behavior, GM menu/DOM/clipboard APIs, and GM_xmlhttpRequest responseText handling.
 
 Important reproducibility note: package-lock.json is not currently committed, so npm dependency resolution is not fully pinned. We are not claiming bit-for-bit reproducibility until a lockfile is added. The source repository contains the project source at the revision above.
 
