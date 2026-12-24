@@ -11,8 +11,8 @@ import type { UserScript } from "../shared/types";
 
 type ShimPermissions = {
   contains(details: { permissions?: string[]; origins?: string[] }): Promise<boolean>;
-  onAdded: { addListener(listener: (details: { permissions: string[]; origins: string[] }) => void): void };
-  onRemoved: { addListener(listener: (details: { permissions: string[]; origins: string[] }) => void): void };
+  onAdded: { addListener(listener: (details: { permissions?: string[]; origins?: string[] }) => void): void };
+  onRemoved: { addListener(listener: (details: { permissions?: string[]; origins?: string[] }) => void): void };
 };
 const permissions = browser.permissions as unknown as ShimPermissions;
 function getUserScriptsApi(): UserScriptsAPI | undefined {
@@ -691,12 +691,12 @@ permissions.onRemoved.addListener(() => {
   scheduleSync();
 });
 permissions.onAdded.addListener((details) => {
-  if (details.permissions.includes("userScripts")) {
+  if (details.permissions?.includes("userScripts")) {
     void initialize().catch((error: unknown) => console.error("[Shim] Initialization failed:", error));
     return;
   }
   // Newly granted host origins may make previously skipped scripts eligible.
-  if (details.origins.length > 0) {
+  if ((details.origins?.length ?? 0) > 0) {
     void scheduleSync().catch((error: unknown) => console.error("[Shim] Permission sync failed:", error));
   }
 });
