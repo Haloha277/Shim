@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { attachSpaLifecycleListeners, type LifecycleNavigationEvents, type LifecycleRegistration, type LifecycleTabEvents, type NavigationDetails } from "../src/background/lifecycle";
+import { attachSpaLifecycleListeners, wrapSpaExecutionForRunAt, type LifecycleNavigationEvents, type LifecycleRegistration, type LifecycleTabEvents, type NavigationDetails } from "../src/background/lifecycle";
 import { parseMetadata } from "../src/shared/metadata";
 import type { UserScript } from "../src/shared/types";
 import type { UserScriptsAPI } from "../src/background/user-script-engine";
@@ -108,5 +108,17 @@ describe("SPA lifecycle injection epochs", () => {
     await Promise.resolve();
     expect(h.execute).toHaveBeenCalledTimes(2);
     h.detach();
+  });
+});
+
+describe("deferred SPA run-at guards", () => {
+  it("rechecks the expected URL when document_end execution is deferred", () => {
+    const code = wrapSpaExecutionForRunAt("globalThis.ran = true;", "document_end", "https://example.com/page");
+    expect(code).toContain('if (location.href !== "https://example.com/page") return;');
+  });
+
+  it("rechecks the expected URL when document_idle execution is deferred", () => {
+    const code = wrapSpaExecutionForRunAt("globalThis.ran = true;", "document_idle", "https://example.com/page");
+    expect(code).toContain('if (location.href !== "https://example.com/page") return;');
   });
 });
