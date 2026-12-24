@@ -7,6 +7,14 @@ import { attachSpaLifecycleListeners, wrapSpaExecutionForRunAt, type NavigationD
 function makeScript(source: string): UserScript {
   return { id: "test-script-1", source, metadata: parseMetadata(source), enabled: true, createdAt: 1, updatedAt: 1 };
 }
+describe("userscript world identifiers", () => {
+  it("keeps distinct script IDs in distinct isolated worlds", () => {
+    expect(worldIdFor("script/a")).not.toBe(worldIdFor("script?a"));
+    expect(worldIdFor("script-a")).not.toBe(worldIdFor("script_a"));
+    expect(worldIdFor("脚本-1")).toBe(worldIdFor("脚本-1"));
+  });
+});
+
 describe("userscript bridge sender authorization", () => {
   const script = makeScript("// ==UserScript==\n// @name Restricted\n// @match https://example.com/*\n// @grant GM_getValue\n// ==/UserScript==\nGM_getValue('x');");
   const sender = {
