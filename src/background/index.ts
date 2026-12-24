@@ -3,7 +3,7 @@ import { shouldRewriteRedirectToGet, shouldStripAuthorizationOnRedirect } from "
 import { scriptMatches } from "../shared/matcher";
 import { isConnectAllowed } from "../shared/permissions";
 import { hostPatternsForMetadata } from "../shared/permissions";
-import { createRegistration, isGrantAllowed, isUserScriptSenderAllowed, worldIdFor } from "./user-script-engine";
+import { createRegistration, isBridgeGrantAllowed, isGrantAllowed, isUserScriptSenderAllowed, worldIdFor } from "./user-script-engine";
 import { attachSpaLifecycleListeners } from "./lifecycle";
 import { attachPermissionSyncListeners } from "./permission-sync";
 import { writeClipboard } from "./clipboard";
@@ -534,8 +534,7 @@ async function onUserScriptMessage(message: unknown, sender: UserScriptMessageSe
   if (payload.__shim !== true || typeof payload.method !== "string" || !Array.isArray(payload.args)) return undefined;
   const scripts = await listScripts();
   const script = scripts.find((item) => isUserScriptSenderAllowed(item, sender));
-  const grantMethod = payload.method === "pollNetworkEvents" ? "xmlHttpRequest" : payload.method;
-  if (!script || !isGrantAllowed(script, grantMethod)) {
+  if (!script || !isBridgeGrantAllowed(script, payload.method)) {
     throw new Error("Shim denied an undeclared userscript capability.");
   }
   const first = payload.args[0];
