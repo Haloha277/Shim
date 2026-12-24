@@ -23,6 +23,7 @@ const runtime = browser.runtime as typeof browser.runtime & {
   onUserScriptConnect?: { addListener(listener: (port: UserScriptPort) => void): void };
 };
 let syncQueue: Promise<void> = Promise.resolve();
+let syncGeneration = 0;
 let messageListenerRegistered = false;
 let userScriptConnectListenerRegistered = false;
 const lifecycleRegistrations = new Map<string, { script: UserScript; registration: Awaited<ReturnType<typeof createRegistration>> }>();
@@ -50,13 +51,16 @@ async function hasPermission(): Promise<boolean> {
   return permissions.contains({ permissions: ["userScripts"] });
 }
 
-async function syncScripts(): Promise<void> {
+async function syncScripts(generation: number): Promise<void> {
+  const isCurrent = (): boolean => generation === syncGeneration;
   const api = getUserScriptsApi();
   if (!api || !(await hasPermission())) {
-    lifecycleRegistrations.clear();
+    if (isCurrent()) lifecycleRegistrations.clear();
     return;
   }
+  if (!isCurrent()) return;
   const scripts = (await listScripts()).filter((script) => script.enabled);
+  if (!isCurrent()) return;
   const activeIds = new Set(scripts.map((script) => script.id));
   for (const [key, command] of menuCommands) if (!activeIds.has(command.scriptId)) menuCommands.delete(key);
   for (const [port, context] of valueListenerPorts) {
@@ -66,13 +70,16 @@ async function syncScripts(): Promise<void> {
   for (const script of scripts) {
     const origins = hostPatternsForMetadata(script.metadata);
     if (await permissions.contains({ origins })) permittedScripts.push(script);
+    if (!isCurrent()) return;
   }
   const registrations: Awaited<ReturnType<typeof createRegistration>>[] = [];
   const registeredScripts: UserScript[] = [];
   const nextLifecycleRegistrations = new Map<string, { script: UserScript; registration: Awaited<ReturnType<typeof createRegistration>> }>();
   for (const script of permittedScripts) {
+    if (!isCurrent()) return;
     try {
       const registration = await createRegistration(script);
+      if (!isCurrent()) return;
       registrations.push(registration);
       registeredScripts.push(script);
       nextLifecycleRegistrations.set(script.id, { script, registration });
@@ -81,13 +88,22 @@ async function syncScripts(): Promise<void> {
     }
   }
   for (const script of registeredScripts) {
+    if (!isCurrent()) return;
     if (script.metadata.grants.some((grant) => grant.startsWith("GM_") || grant.startsWith("GM."))) {
       await api.configureWorld({ worldId: worldIdFor(script.id), messaging: true });
     }
   }
+  if (!isCurrent()) return;
   await api.unregister();
   lifecycleRegistrations.clear();
+  if (!isCurrent()) return;
   if (registrations.length) await api.register(registrations);
+  if (!isCurrent()) {
+    // A newer sync was requested while registration was pending. Do not leave
+    // the stale snapshot active; the serialized queue will apply the new one.
+    await api.unregister();
+    return;
+  }
   for (const [id, item] of nextLifecycleRegistrations) lifecycleRegistrations.set(id, item);
 }
 
@@ -100,10 +116,12 @@ attachSpaLifecycleListeners(
   () => lifecycleRegistrations.values()
 );
 
-function scheduleSync(): void {
-  syncQueue = syncQueue.then(syncScripts).catch((error: unknown) => {
+function scheduleSync(): Promise<void> {
+  const generation = ++syncGeneration;
+  syncQueue = syncQueue.then(() => syncScripts(generation)).catch((error: unknown) => {
     console.error("[Shim] Script synchronization failed:", error);
   });
+  return syncQueue;
 }
 
 
@@ -644,7 +662,7 @@ async function initialize(): Promise<void> {
     runtime.onUserScriptConnect.addListener(onUserScriptConnect);
     userScriptConnectListenerRegistered = true;
   }
-  await syncScripts();
+  await scheduleSync();
 }
 
 browser.storage.onChanged.addListener((changes, area) => {
