@@ -34,8 +34,10 @@ type ApiProvider = () => UserScriptsAPI | undefined;
 
 export function wrapSpaExecutionForRunAt(
   code: string,
-  runAt: RegisteredUserScript["runAt"]
+  runAt: RegisteredUserScript["runAt"],
+  expectedUrl?: string
 ): string {
+  const urlGuard = expectedUrl ? "if (location.href !== " + JSON.stringify(expectedUrl) + ") return;" : "";
   if (runAt === "document_start") return code;
   if (runAt === "document_end") {
     return [
@@ -44,6 +46,7 @@ export function wrapSpaExecutionForRunAt(
       "const run = () => {",
       "if (executed) return;",
       "executed = true;",
+      urlGuard,
       code,
       "};",
       "if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run, { once: true });",
@@ -58,6 +61,7 @@ export function wrapSpaExecutionForRunAt(
     "if (scheduled) return;",
     "scheduled = true;",
     "const run = () => {",
+    urlGuard,
     code,
     "};",
     "if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 1000 });",
@@ -138,7 +142,7 @@ export function attachSpaLifecycleListeners(
         const registeredCode = registration.js[0]?.code;
         if (!registeredCode) return;
         const expectedUrl = JSON.stringify(details.url);
-        const lifecycleCode = wrapSpaExecutionForRunAt(registeredCode, registration.runAt);
+        const lifecycleCode = wrapSpaExecutionForRunAt(registeredCode, registration.runAt, details.url);
         const code = "if (location.href === " + expectedUrl + ") {\n" + lifecycleCode + "\n}";
         const target = details.documentId
           ? { tabId: details.tabId, documentIds: [details.documentId] }
