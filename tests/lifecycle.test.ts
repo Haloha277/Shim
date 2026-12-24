@@ -46,7 +46,7 @@ function harness() {
   const api = { execute } as unknown as UserScriptsAPI;
   const detach = attachSpaLifecycleListeners(navigation, tabs, () => api, () => [{ script, registration }]);
   const navigate = (url = "https://example.com/page") => historyListener?.({
-    tabId: 7, frameId: 0, url, documentId: undefined
+    tabId: 7, frameId: 0, url
   });
   const commit = (url = "https://example.com/page") => committedListener?.({
     tabId: 7, frameId: 0, url
