@@ -78,9 +78,11 @@ export function attachSpaLifecycleListeners(
   const inFlight = new Set<string>();
   const lastUrlByFrameAndScript = new Map<string, string>();
   const epochByFrame = new Map<string, number>();
+  const epochByTab = new Map<number, number>();
   let disposed = false;
   const frameKey = (tabId: number, frameId: number): string => tabId + ":" + frameId;
-  const epochFor = (tabId: number, frameId: number): number => epochByFrame.get(frameKey(tabId, frameId)) ?? 0;
+  const epochFor = (tabId: number, frameId: number): string =>
+    (epochByTab.get(tabId) ?? 0) + ":" + (epochByFrame.get(frameKey(tabId, frameId)) ?? 0);
   const advanceFrameEpoch = (tabId: number, frameId: number): void => {
     const key = frameKey(tabId, frameId);
     epochByFrame.set(key, (epochByFrame.get(key) ?? 0) + 1);
@@ -98,14 +100,8 @@ export function attachSpaLifecycleListeners(
     clearFrame(details.tabId, details.frameId);
   };
   const onTabRemoved = (tabId: number): void => {
+    epochByTab.set(tabId, (epochByTab.get(tabId) ?? 0) + 1);
     const prefix = tabId + ":";
-    for (const key of epochByFrame.keys()) {
-      if (key.startsWith(prefix)) epochByFrame.set(key, (epochByFrame.get(key) ?? 0) + 1);
-    }
-    for (const key of lastUrlByFrameAndScript.keys()) {
-      if (key.startsWith(prefix)) lastUrlByFrameAndScript.delete(key);
-    }
-
     for (const key of lastUrlByFrameAndScript.keys()) {
       if (key.startsWith(prefix)) lastUrlByFrameAndScript.delete(key);
     }
@@ -187,5 +183,6 @@ export function attachSpaLifecycleListeners(
     inFlight.clear();
     lastUrlByFrameAndScript.clear();
     epochByFrame.clear();
+    epochByTab.clear();
   };
 }
