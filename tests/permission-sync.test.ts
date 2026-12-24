@@ -78,7 +78,7 @@ describe("permission lifecycle synchronization", () => {
     const h = createHarness();
     h.detach();
     h.add({ origins: ["https://example.com/*"] });
-    h.remove();
+    h.remove({});
     expect(h.callbacks.scheduleSync).not.toHaveBeenCalled();
     expect(h.callbacks.invalidateLifecycle).not.toHaveBeenCalled();
   });
